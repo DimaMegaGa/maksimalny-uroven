@@ -12,7 +12,7 @@ function renderPortalNavigation(nav, role, links, page) {
       </svg>
       <span class="dock-orb" aria-hidden="true" hidden></span>
       ${links.map(([id, , label]) => `
-        <a href="#${id}"><span class="navicon">${navIcon(id === 'exchange' ? 'exchangeDock' : id)}</span><span class="nav-label">${label}</span></a>
+        <a href="#${id}"><span class="navicon">${navIcon(id === 'exchange' ? 'exchangeDock' : id)}</span><span class="nav-label">${id === 'subjects' ? '<span>Мои</span> <span>предметы</span>' : label}</span></a>
       `).join('')}`;
   }
 

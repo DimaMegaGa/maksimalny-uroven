@@ -2256,6 +2256,17 @@ dialog.notifications-sheet[open] { display: flex; flex-direction: column; animat
   }
   #nav > a:is([aria-current], :hover:not([aria-current])) { background-color: transparent; }
   #nav > a:hover:not([aria-current]) .nav-label { background-color: var(--dock-hover); }
+  #nav > a[href="#subjects"] .nav-label {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 1px 0;
+    line-height: 1.15;
+    overflow-wrap: normal;
+  }
+  #nav > a[href="#subjects"] .nav-label > span { display: block; }
+  .subject-row-text { min-width: 0; }
+  .subject-row .subject-row-text small { overflow-wrap: anywhere; }
   .portal-topbar {
     min-height: calc(64px + env(safe-area-inset-top));
     padding: calc(8px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
@@ -2290,6 +2301,7 @@ dialog.notifications-sheet[open] { display: flex; flex-direction: column; animat
 @media (max-width: 359px) {
   #nav > a { font-size: 9px; }
   #nav .nav-label { padding-inline: 2px; overflow-wrap: normal; }
+  #nav > a[href="#subjects"] .nav-label { font-size: 9px; }
   .school-mark { display: none; }
 }
 
