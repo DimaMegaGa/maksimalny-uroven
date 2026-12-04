@@ -26,7 +26,7 @@
 
 body.signed-out #login-halftone { display: block; }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
   body.signed-out #login-halftone:not([data-webgl]) { animation: login-halftone-drift 18s ease-in-out infinite alternate; }
 }
 

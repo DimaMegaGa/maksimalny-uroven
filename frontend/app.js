@@ -108,8 +108,12 @@ function acceptState(state) {
   admin = state.admin || null;
   session = { userId: state.userId };
 }
+function backgroundRefreshDeferred() {
+  return modal.open || ['create', 'ministryUpload'].includes(page()) || photoBusy;
+}
+
 function refreshFromServer(force = false) {
-  if (committing || processing || avatarBusy) return Promise.resolve();
+  if (committing || processing || avatarBusy || (!force && !session)) return Promise.resolve();
   if (refreshTask) return refreshTask;
   const generation = sessionGeneration;
   syncing = true;
@@ -118,12 +122,13 @@ function refreshFromServer(force = false) {
       if (session && !force) {
         const version = await api('revision');
         if (version.revision === revision) return;
+        if (backgroundRefreshDeferred()) return;
       }
+      if (generation !== sessionGeneration || committing || processing || avatarBusy) return;
       const state = await api('state');
-      if (generation !== sessionGeneration || committing) return;
+      if (generation !== sessionGeneration || committing || processing || avatarBusy) return;
       if (force || !session || state.revision !== revision) {
-        if (!force && (modal.open || ['create', 'ministryUpload'].includes(page()) || photoBusy))
-          return;
+        if (!force && backgroundRefreshDeferred()) return;
         acceptState(state);
         render();
       }
@@ -742,8 +747,7 @@ function showLogin() {
       }
       sessionGeneration++;
       acceptState(state);
-      location.hash = 'home';
-      render();
+      go('home');
     } catch (error) {
       $('#login-error').textContent =
         error instanceof TypeError
@@ -775,8 +779,7 @@ async function logout() {
   subjectFilter = 'Все предметы';
   search = '';
   peopleRole = 'teacher';
-  location.hash = 'login';
-  render();
+  go('login');
 }
 
 function home() {
@@ -786,7 +789,7 @@ function home() {
     (row) => row.userId === user.id && row.status === 'approved'
   ).length;
   const points = experience(user.id);
-  const rank = ranking('class').findIndex((row) => row.id === user.id) + 1;
+  const rank = ranking('class').findIndex(({ person }) => person.id === user.id) + 1;
   return (
     heading(`Привет, ${esc(givenName(user))}!`, 'Новый день — новые возможности.') +
     `${studentMotivation()}<div class="metrics student-metrics">${renderBalance(balance(user.id), true)}${metric('✓', 'green', 'Выполненные задания', done, 'tasks', 'completed')}${metric('<svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>', '', 'Место в классе', points > 0 ? rank : '—', 'rating')}</div><div class="columns"><section class="card"><div class="cardhead"><h2>Твои задания</h2><button class="link" data-go="tasks">Смотреть все <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M4,12H20M14,6L20,12L14,18></path></svg></button></div><div class="student-home-task-list">${
@@ -923,13 +926,19 @@ function subjects() {
 }
 function ranking(scope = ratingScope) {
   const user = currentUser();
-  return students()
+  const participants = students()
     .filter((student) =>
       scope === 'parallel'
         ? grade(student.className) === grade(user.className)
         : classKey(student.className) === classKey(user.className)
-    )
-    .sort((a, b) => experience(b.id) - experience(a.id) || a.createdAt - b.createdAt);
+    );
+  const scores = new Map(participants.map(({ id }) => [id, 0]));
+  for (const { userId, amount } of db.ledger) {
+    if (amount > 0 && scores.has(userId)) scores.set(userId, scores.get(userId) + amount);
+  }
+  return participants
+    .map((person) => ({ person, score: scores.get(person.id) }))
+    .sort((a, b) => b.score - a.score || a.person.createdAt - b.person.createdAt);
 }
 function leaderboardLaurel() {
   const branch = `
@@ -941,10 +950,9 @@ function leaderboardLaurel() {
 }
 function rating() {
   const user = currentUser();
-  const entries = ranking().map((person, index) => {
-    const score = experience(person.id);
-    return { person, score, place: score > 0 ? index + 1 : null };
-  });
+  const entries = ranking().map(({ person, score }, index) => ({
+    person, score, place: score > 0 ? index + 1 : null,
+  }));
   const ownEntry = entries.find(({ person }) => person.id === user.id);
   const leaders = entries.filter(({ place }) => place !== null).slice(0, 3);
   const number = new Intl.NumberFormat('ru-RU');

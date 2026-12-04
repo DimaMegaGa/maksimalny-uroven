@@ -185,6 +185,38 @@ function client() {
   assert.doesNotMatch(calendar, /UID:archive/);
   assert.ok(calendar.split('\r\n').every((line) => Buffer.byteLength(line) <= 70));
   assert.equal((calendar.match(/BEGIN:VEVENT/g) || []).length, 1);
+
+  const refresh = client();
+  const refreshRequests = [];
+  refresh.sandbox.fetch = async (url) => {
+    refreshRequests.push(url);
+    return { ok: true, json: async () => ({ revision: 4 }) };
+  };
+  await refresh.run('refreshFromServer()');
+  assert.deepEqual(refreshRequests, []);
+  refresh.run("session={userId:'student'}; revision=3; location.hash='#create'");
+  await refresh.run('refreshFromServer()');
+  assert.deepEqual(refreshRequests, ['/api/revision']);
+  refresh.run("location.hash='#subjects'; modal.open=true");
+  await refresh.run('refreshFromServer()');
+  assert.deepEqual(refreshRequests, ['/api/revision', '/api/revision']);
+  refresh.run("modal.open=false; revision=4");
+  await refresh.run('refreshFromServer()');
+  assert.deepEqual(refreshRequests, ['/api/revision', '/api/revision', '/api/revision']);
+
+  const scores = client();
+  scores.run(`
+    session={userId:'student'};
+    const student = (id, className, createdAt) => ({id, role:'student', school:'Школа', className, createdAt});
+    db.users=[student('student','8А',2),student('earlier','8А',1),student('other','8Б',0),student('new','8А',3)];
+    db.ledger=[
+      {userId:'student',amount:30},{userId:'student',amount:-15},
+      {userId:'earlier',amount:30},{userId:'other',amount:60},
+    ];
+  `);
+  assert.equal(scores.run("JSON.stringify(ranking('class').map(({person,score})=>[person.id,score]))"),
+    '[["earlier",30],["student",30],["new",0]]');
+  assert.equal(scores.run("ranking('parallel')[0].person.id"), 'other');
   console.log(
     'Client regression checks passed: API errors, timeout, proxy notice, subject filter, avatar MIME and transparency.'
   );

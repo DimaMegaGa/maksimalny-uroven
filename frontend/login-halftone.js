@@ -4,6 +4,7 @@
   const canvas = document.querySelector('#login-halftone');
   const theme = document.querySelector('meta[name="theme-color"]');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
   const signInColor = theme.content;
   let renderer;
   let frame = 0;
@@ -88,7 +89,9 @@
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       if (!width || !height) return;
-      const density = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(1600000 / (width * height)));
+      const pixelBudget = touchOnly.matches ? 400000 : 1600000;
+      const density = Math.min(devicePixelRatio || 1, touchOnly.matches ? 1 : 1.5,
+        Math.sqrt(pixelBudget / (width * height)));
       const pixelsWide = Math.max(1, Math.round(width * density));
       const pixelsTall = Math.max(1, Math.round(height * density));
       if (canvas.width !== pixelsWide || canvas.height !== pixelsTall) {
@@ -120,14 +123,16 @@
     if (renderer === undefined) renderer = createRenderer();
     canvas.toggleAttribute('data-webgl', Boolean(renderer));
     if (!renderer) return;
-    renderer(reducedMotion.matches ? 0 : performance.now());
-    if (!reducedMotion.matches) frame = requestAnimationFrame(draw);
+    const animate = !reducedMotion.matches && !touchOnly.matches;
+    renderer(animate ? performance.now() : 0);
+    if (animate) frame = requestAnimationFrame(draw);
   }
 
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('resize', sync);
   reducedMotion.addEventListener('change', sync);
+  touchOnly.addEventListener('change', sync);
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     renderer = null;
