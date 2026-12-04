@@ -6,7 +6,11 @@
 .ministry-site .auth-brand-panel > p { max-width:420px; }
 .ministry-site .auth-main-title span { color:#c5b4ed; }
 .ministry-site .auth-card { border-top:4px solid #9c80c6; }
-.ministry-site .package-heading .tile { background:linear-gradient(140deg,#ece3fa,#e5e4fb); }
+.ministry-site .package-heading .tile {
+  background: linear-gradient(140deg, #403051, #332844);
+  color: #e1c8ff;
+}
+.ministry-site .package-table-wrap { border-color: var(--surface-border); }
 .ministry-site footer { gap:14px; }
 @media(min-width:768px) and (max-width:1199px) {
   .ministry-site .sidebar-brand > span { font-size:10px; }
