@@ -66,7 +66,7 @@ class Operations:
                 from repository import key
 
                 require(row and key(row['school']) == key(actor['school']), 'Файл недоступен', 404)
-                return row['avatar']
+                return row['avatar'] if row['avatar'].startswith('data:') else ''
             row = c.execute(
                 'SELECT s.photos_json,s.user_id,t.teacher_id FROM submissions s JOIN tasks t ON t.id=s.task_id WHERE s.id=?',
                 (identity,),

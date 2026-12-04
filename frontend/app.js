@@ -301,14 +301,104 @@ function openSubjectTasks(subject) {
 function empty(title, description = '') {
   return `<div class="empty"><span class="empty-symbol">✧</span><h3>${esc(title)}</h3><p>${esc(description)}</p></div>`;
 }
+const AVATAR_PRESETS = {
+  orbit: 'Орбита',
+  ember: 'Искра',
+  mint: 'Мята',
+  berry: 'Ягода',
+  moon: 'Луна',
+  sky: 'Облако',
+};
+function avatarPreset(value) {
+  const id = value?.startsWith('preset:') ? value.slice(7) : '';
+  return Object.hasOwn(AVATAR_PRESETS, id) ? id : '';
+}
+function avatarFace(id) {
+  return `<span class="avatar-face" data-avatar-face="${id}" aria-hidden="true"><span></span></span>`;
+}
 function avatar(user, extra = '') {
   const initials = (user?.name || '')
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part[0] || '')
     .join('');
-  const photo = user?.avatar;
-  return `<span class="avatar portrait initial-avatar ${extra}">${photo && /^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/avatar\/)/.test(photo) ? `<img src="${photo}" alt="Аватар: ${esc(user.name)}">` : esc(initials) || '♙'}</span>`;
+  const value = user?.avatar;
+  const preset = avatarPreset(value);
+  const photo = value && /^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/avatar\/)/.test(value);
+  return `<span class="avatar portrait initial-avatar ${extra}">${preset ? avatarFace(preset) : photo ? `<img src="${esc(value)}" alt="Аватар: ${esc(user.name)}">` : esc(initials) || '♙'}</span>`;
+}
+const IMAGE_UPLOAD_ACCEPT = 'image/jpeg,image/png,image/webp';
+
+function fileUpload(id, title, details, options = {}) {
+  const { accept = IMAGE_UPLOAD_ACCEPT, multiple = false, required = false } = options;
+  return `<div class="file-upload">
+    <label class="file-upload-drop" for="${id}">
+      <span class="file-upload-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6M9 17h6"/></svg>
+      </span>
+      <span class="file-upload-copy"><strong id="${id}-title">${title}</strong><small id="${id}-details">${details}</small></span>
+      <span class="file-upload-action" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V6m-5 5 5-5 5 5"/></svg>
+      </span>
+      <input id="${id}" type="file" accept="${accept}" ${multiple ? 'multiple' : ''} ${required ? 'required' : ''}
+        aria-labelledby="${id}-title" aria-describedby="${id}-details ${id}-status">
+    </label>
+    <p class="file-upload-status" id="${id}-status" aria-live="polite"></p>
+  </div>`;
+}
+
+function fileUploadStatus(input, state, message) {
+  const uploader = input?.closest('.file-upload');
+  if (!uploader) return;
+  uploader.dataset.uploadState = state;
+  $('.file-upload-status', uploader).textContent = message;
+}
+
+function bindFileUpload(input, onFiles) {
+  if (!input) return;
+  const drop = input.closest('.file-upload-drop');
+  input.addEventListener('change', () => onFiles([...input.files]));
+  drop.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    const disabled = input.matches(':disabled');
+    event.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
+    if (!disabled) drop.classList.add('is-dragging');
+  });
+  drop.addEventListener('dragleave', (event) => {
+    if (!drop.contains(event.relatedTarget)) drop.classList.remove('is-dragging');
+  });
+  drop.addEventListener('drop', (event) => {
+    event.preventDefault();
+    drop.classList.remove('is-dragging');
+    if (input.matches(':disabled')) return;
+    const files = event.dataTransfer.files;
+    if (!files.length) return;
+    if (!input.multiple && files.length > 1) {
+      fileUploadStatus(input, 'error', 'Перетащите только один файл.');
+      return;
+    }
+    input.files = files;
+    onFiles([...files]);
+  });
+}
+
+function avatarEditor(user) {
+  const selected = avatarPreset(user.avatar);
+  return `<fieldset class="profile-avatar-editor">
+    <legend>Аватар</legend>
+    <div class="avatar-options" role="group" aria-label="Готовые аватары">
+      ${Object.entries(AVATAR_PRESETS).map(([id, label]) => `
+        <button type="button" data-avatar-preset="${id}" aria-pressed="${id === selected}">
+          ${avatarFace(id)}<span class="avatar-option-name">${label}</span>
+        </button>`).join('')}
+    </div>
+    <div class="profile-avatar-actions">
+      ${fileUpload('avatar-upload', 'Загрузить своё фото', 'JPG, PNG, WebP · до 8 МБ')}
+      ${user.avatar ? `<button type="button" id="remove-avatar" class="profile-photo-reset">Вернуть инициалы</button>` : ''}
+    </div>
+    <p class="avatar-edit-message" aria-live="polite"></p>
+  </fieldset>`;
 }
 function heading(title, subtitle, action = '') {
   return `<div class="heading"><div><h1>${title}</h1><p class="subtitle">${subtitle}</p></div>${action}</div>`;
@@ -316,6 +406,13 @@ function heading(title, subtitle, action = '') {
 function documentSymbol() {
   return '<img class="document-symbol subject-symbol subject-symbol--line" src="/assets/document.png" width="30" height="30" alt="" aria-hidden="true">';
 }
+function renderBalance(value, clickable = false) {
+  const contents = `<span class="balance-label">Текущий баланс</span><strong class="balance-number">${value}</strong><span class="balance-unit">баллов</span>`;
+  return clickable
+    ? `<button type="button" class="balance-display" data-go="exchange">${contents}</button>`
+    : `<div class="balance-display exchange-balance">${contents}</div>`;
+}
+
 function metric(icon, tone, label, value, target = '', tab = '') {
   return `<button class="card metric metric-button" ${target ? `data-go="${target}" data-task-tab="${tab}"` : ''}><span class="tile ${tone}">${icon}</span><span><small>${label}</small><strong>${value}</strong></span>${target ? '<span class="metric-arrow"><svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></span>' : ''}</button>`;
 }
@@ -344,6 +441,18 @@ const SUBJECT_ICONS = {
   'Физическая культура': ['sports', 'line'],
   'Основы безопасности и защиты Родины': ['safety', 'line'],
 };
+const SUBJECT_PHOTO_VARIANTS = {
+  'Алгебра': 'algebra',
+  'Геометрия': 'geometry',
+  'Вероятность и статистика': 'statistics',
+  'Родный язык': 'native-language',
+  'Родная литература': 'native-literature',
+  'Второй иностранный язык': 'second-language',
+};
+function subjectPhotoStyle(subject) {
+  const photo = SUBJECT_PHOTO_VARIANTS[subject] || SUBJECT_ICONS[subject]?.[0] || 'school';
+  return `style="--subject-photo:url('/assets/subject-${photo}.webp')"`;
+}
 function subjectSymbol(subject) {
   const icon = SUBJECT_ICONS[subject];
   return icon
@@ -361,8 +470,10 @@ function notificationSymbol(row) {
   const task = db.tasks.find((item) => item.id === (kind === 'task' ? id : submission?.taskId));
   const request = db.exchanges.find((item) => item.id === id);
   const subject = task?.subject || request?.subject || (SUBJECT_ICONS[row.text] ? row.text : '');
-  if (row.type === 'revision')
-    return `${subject ? subjectSymbol(subject) : ''}<span class="notification-status">${row.title.includes('отклон') ? '<svg class="status-symbol" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>' : revisionSymbol()}</span>`;
+  if (row.type === 'revision') {
+    const icon = row.title.includes('отклон') ? navIcon('close') : revisionSymbol();
+    return subject ? `${subjectSymbol(subject)}<span class="notification-status">${icon}</span>` : icon;
+  }
   if (subject) return subjectSymbol(subject);
   return navIcon(
     row.type.startsWith('exchange') ? 'exchange' : row.type === 'reward' ? 'tasks' : 'reports'
@@ -373,7 +484,7 @@ function taskRow(task) {
   const pending = db.submissions.filter(
     (row) => row.taskId === task.id && row.status === 'pending'
   );
-  return `<article class="task"><span class="tile">${subjectSymbol(task.subject)}</span><div class="task-body"><h3><button class="link task-name" data-detail="${task.id}">${esc(task.title)}</button></h3><div class="meta"><span class="pill">${esc(task.subject)}</span><span class="points">✦ +${task.points} баллов</span><span>до ${dateLabel(task.deadline)}</span></div></div>${isTeacher() ? `<span class="pill">${task.archived ? 'В архиве' : pending.length ? `${pending.length} на проверке` : 'Опубликовано'}</span>${taskTools(task)}` : `<button class="btn ${status === 'available' || status === 'rejected' ? 'soft' : 'outline'}" data-detail="${task.id}">${status === 'available' ? 'Выполнить <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>' : statusText[status]}</button>`}</article>`;
+  return `<article class="task subject-photo" ${subjectPhotoStyle(task.subject)}><div class="task-body"><h3><button class="link task-name" data-detail="${task.id}">${esc(task.title)}</button></h3><div class="meta"><span class="pill">${esc(task.subject)}</span><span class="points">✦ +${task.points} баллов</span><span>до ${dateLabel(task.deadline)}</span></div></div>${isTeacher() ? `<span class="pill">${task.archived ? 'В архиве' : pending.length ? `${pending.length} на проверке` : 'Опубликовано'}</span>${taskTools(task)}` : `<button class="btn ${status === 'available' || status === 'rejected' ? 'soft' : 'outline'}" data-detail="${task.id}">${status === 'available' ? 'Выполнить <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>' : statusText[status]}</button>`}</article>`;
 }
 function closeModal() {
   const clearCode = modal.classList.contains('credential-sheet');
@@ -382,7 +493,9 @@ function closeModal() {
   modal.className = '';
   rewardOpen = false;
 }
-function showModal(content, className = '') {
+function showModal(content, className = '', titleId = '') {
+  if (titleId) modal.setAttribute('aria-labelledby', titleId);
+  else modal.removeAttribute('aria-labelledby');
   modal.className = className;
   modal.innerHTML = content;
   if (!modal.open) modal.showModal();
@@ -402,6 +515,7 @@ function navIcon(name) {
     }[name] || name;
   const paths = {
     exchange: '<path d="M20 4v7h-7M4 20v-7h7M5.4 7a8 8 0 0 1 13-2L20 7M4 17l1.6 2a8 8 0 0 0 13-2"/>',
+    exchangeDock: '<path d="M13.8 21.65c-6.02 1.09-11.75-3.55-11.75-9.68 0-2.95 1.43-5.64 5.08-7.72M2.45 4.25h4.68v4.81M10.2 2.35c6.02-1.09 11.75 3.55 11.75 9.68 0 2.95-1.43 5.64-5.08 7.72m4.68 0h-4.68v-4.81"/>',
     home: '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/>',
     tasks:
       '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6m-9 7 3 3 5-6"/>',
@@ -414,10 +528,14 @@ function navIcon(name) {
     people:
       '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
     profile: '<circle cx="12" cy="8" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2"/>',
+    school: '<path d="M3 10 12 4l9 6v10H3zM9 20v-7h6v7M12 8v1"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    chevron: '<path d="m9 6 6 6-6 6"/>',
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   };
   return (
-    '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    `<svg${name === 'exchangeDock' ? ' class="dock-exchange-glyph"' : ''} width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
     (paths[name] || paths.profile) +
     '</svg>'
   );
@@ -543,28 +661,54 @@ function showLogin() {
         ? 'Вход учителя'
         : 'Вход ученика';
   document.title = title + ' — МАКСимальный уровень';
-  screen.innerHTML = `<div class="auth-layout max-login-layout"><section class="auth-brand-panel"><h1 class="auth-main-title">${ministry ? 'Министерство <span>образования</span>' : 'МАКСимальный <span>уровень</span>'}</h1><p>${ministry ? 'Управление доступом образовательных организаций' : 'Твоё школьное пространство'}</p></section><section class="auth-card max-login-card role-login-card"><div class="auth-roles role-login-tabs" role="group" aria-label="Выбор способа входа">${(ministry
-    ? []
-    : [
-        ['student', 'Ученик'],
-        ['teacher', 'Учитель'],
-        ['director', 'Директор'],
-      ]
-  )
-    .map(
-      ([role, label]) =>
-        `<button type="button" data-login-role="${role}" aria-pressed="${loginRole === role}" class="${loginRole === role ? 'selected' : ''}">${label}</button>`
-    )
-    .join(
-      ''
-    )}</div><h2>${title}</h2><p class="auth-welcome">${ministry ? 'Подготовьте списки участников и отправьте готовые пакеты директорам.' : director ? 'Получайте и распределяйте доступ к школьному пространству.' : 'Войдите по коду, полученному от директора.'}</p><form id="platform-login-form">${director ? '' : '<label>ФИО<input name="name" maxlength="80" required autocomplete="username" placeholder="Фамилия, имя и отчество"></label>'}<label>${director ? 'Специальный код кабинета' : 'Специальный код'}<div class="auth-password"><input id="access-code" name="code" type="password" minlength="6" maxlength="128" required autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="${director ? 'Введите код руководителя' : 'Введите выданный код'}"><button type="button" id="toggle-code" aria-label="Показать код" aria-pressed="false">${navIcon('eye')}</button></div></label><p class="auth-error" id="login-error" role="alert"></p><button class="btn auth-submit" type="submit">Войти ${director ? 'в кабинет' : 'на платформу'} <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></button></form><p class="auth-demo-note">${director ? 'Используйте персональный код, выданный администратором платформы. Если доступ потерян, обратитесь к ответственному за вашу организацию.' : 'Учётная запись создаётся по спискам министерства. Директор передаёт вам персональный код. Школа и класс уже указаны в профиле.'}</p></section></div><div class="auth-bottom"><span>${ministry ? 'Централизованная выдача доступа к школьной платформе' : 'Учись ✦ Действуй ✦ Развивайся'}</span></div>`;
-  $$('[data-login-role]', screen).forEach(
-    (button) =>
-      (button.onclick = () => {
-        loginRole = button.dataset.loginRole;
-        showLogin();
-      })
-  );
+  const brand = ministry ? 'Министерство образования' : 'МАКСимальный уровень';
+  const hint = ministry || director
+    ? 'Если доступ потерян, обратитесь к администратору платформы.'
+    : 'Если у вас нет кода или он потерян, обратитесь к директору школы.';
+  const roles = [['student', 'Ученик'], ['teacher', 'Учитель'], ['director', 'Директор']];
+  $('#auth-content', screen).innerHTML = `
+    <div class="portal-login">
+      <div class="login-brand">
+        <img src="/favicon.svg" width="54" height="54" alt="">
+        <span>${brand}</span>
+      </div>
+      <h1>${title}</h1>
+      <p class="login-instruction">${director ? 'Введите персональный код вашего кабинета.' : 'Используйте ФИО и персональный код для входа.'}</p>
+      ${ministry ? '' : `
+        <div class="login-roles" role="group" aria-label="Роль для входа">
+          ${roles.map(([role, label]) => `
+            <button type="button" data-login-role="${role}" aria-pressed="${loginRole === role}">${label}</button>
+          `).join('')}
+        </div>`}
+      <form id="platform-login-form">
+        ${director ? '' : `
+          <div class="login-field">
+            <label for="login-name">ФИО</label>
+            <input id="login-name" name="name" maxlength="80" required autocomplete="username" placeholder="Фамилия, имя и отчество">
+          </div>`}
+        <div class="login-field">
+          <label for="access-code">${director ? 'Код кабинета' : 'Код доступа'}</label>
+          <div class="login-code">
+            <input id="access-code" name="code" type="password" minlength="6" maxlength="128" required autocomplete="off"
+              spellcheck="false" autocapitalize="off" placeholder="Введите выданный код">
+            <button type="button" id="toggle-code" aria-label="Показать код" aria-controls="access-code" aria-pressed="false">${navIcon('eye')}</button>
+          </div>
+        </div>
+        <p class="login-error" id="login-error" role="alert"></p>
+        <button class="login-submit" type="submit">Войти ${director ? 'в кабинет' : 'на платформу'} ${navIcon('chevron')}</button>
+      </form>
+      <p class="login-help">${hint}</p>
+    </div>`;
+  $$('[data-login-role]', screen).forEach((button) => {
+    button.onclick = () => {
+      if (loginRole === button.dataset.loginRole) return;
+      const name = $('#login-name', screen)?.value;
+      loginRole = button.dataset.loginRole;
+      showLogin();
+      if (name && $('#login-name', screen)) $('#login-name', screen).value = name;
+      $(`[data-login-role="${loginRole}"]`, screen)?.focus({ preventScroll: true });
+    };
+  });
   $('#toggle-code').onclick = () => {
     const input = $('#access-code'),
       button = $('#toggle-code');
@@ -580,7 +724,12 @@ function showLogin() {
     Object.keys(fields).forEach((k) => (fields[k] = fields[k].trim()));
     processing = true;
     const submit = $('button[type="submit"]', event.target);
+    const originalLabel = submit.innerHTML;
+    const roleButtons = $$('[data-login-role]', screen);
     submit.disabled = true;
+    submit.textContent = 'Входим…';
+    roleButtons.forEach((button) => (button.disabled = true));
+    $('#login-error').textContent = '';
     try {
       const state = await api('login', { ...fields, role: loginRole });
       try {
@@ -603,6 +752,8 @@ function showLogin() {
     } finally {
       processing = false;
       submit.disabled = false;
+      submit.innerHTML = originalLabel;
+      roleButtons.forEach((button) => (button.disabled = false));
     }
   };
 }
@@ -638,14 +789,14 @@ function home() {
   const rank = ranking('class').findIndex((row) => row.id === user.id) + 1;
   return (
     heading(`Привет, ${esc(givenName(user))}!`, 'Новый день — новые возможности.') +
-    `<section class="hero"><div><h2>Маленькие действия.<br>Большие достижения.</h2><p>Выбирай интересное, участвуй в школьной жизни<br>и открывай свой следующий уровень.</p><button class="btn light" data-go="tasks">К заданиям <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></button></div><div class="hero-art"><img class="hero-medal" src="/assets/hero-medal.png" width="112" height="112" alt="Медаль за достижения"></div></section><div class="metrics">${metric('✦', 'gold', 'Текущий баланс', `${balance(user.id)} <span>баллов</span>`, 'exchange')}${metric('✓', 'green', 'Выполненные задания', done, 'tasks', 'completed')}${metric('<svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>', '', 'Место в классе', points > 0 ? rank : '—', 'rating')}</div><div class="columns"><section class="card"><div class="cardhead"><h2>Твои задания</h2><button class="link" data-go="tasks">Смотреть все <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M4,12H20M14,6L20,12L14,18></path></svg></button></div>${
+    `${studentMotivation()}<div class="metrics student-metrics">${renderBalance(balance(user.id), true)}${metric('✓', 'green', 'Выполненные задания', done, 'tasks', 'completed')}${metric('<svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>', '', 'Место в классе', points > 0 ? rank : '—', 'rating')}</div><div class="columns"><section class="card"><div class="cardhead"><h2>Твои задания</h2><button class="link" data-go="tasks">Смотреть все <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M4,12H20M14,6L20,12L14,18></path></svg></button></div><div class="student-home-task-list">${
       myTasks()
         .filter((task) => !task.archived && taskStatus(task) !== 'approved')
         .slice(0, 3)
         .map(taskRow)
         .join('') ||
       empty('Заданий пока нет', 'Они появятся, когда учитель опубликует задание для тебя.')
-    }</section><section class="card"><h2>${points >= 120 ? 'Ты достиг уровня «Лидер»' : 'Твой следующий уровень'}</h2><div class="level-head"><span class="tile gold">🏅</span><div><strong>${levelName(points)}</strong><small>${points} баллов опыта</small></div></div><div class="progress-label"><span>${points >= 120 ? 'Цель достигнута — продолжай добрые дела' : points < 60 ? 'До уровня «Активный»' : 'До уровня «Лидер»'}</span><span>${Math.min(100, Math.round((points / (points < 60 ? 60 : 120)) * 100))}%</span></div><div class="progress"><i style="width:${Math.min(100, (points / (points < 60 ? 60 : 120)) * 100)}%"></i></div><p class="level-foot">Опыт начисляется после подтверждения учителем. Обмен баллов не уменьшает твой уровень.</p></section></div>`
+    }</div></section>${studentLevelProgress(points)}</div>`
   );
 }
 function teacherHome() {
@@ -659,13 +810,13 @@ function teacherHome() {
       'Замечайте инициативу. Поддерживайте достижения.',
       '<button class="btn" data-go="create">+ Создать задание</button>'
     ) +
-    `<div class="metrics">${metric('♙', 'green', 'Учеников школы', students().length)}${metric(documentSymbol(), '', 'Опубликовано заданий', tasks.length, 'tasks')}${metric('◷', 'gold', 'Ожидают проверки', pending.length, 'tasks', 'pending')}</div><section class="card"><div class="cardhead"><h2>Работы на проверке</h2><button class="link" data-go="tasks" data-task-tab="pending">Все работы <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M4,12H20M14,6L20,12L14,18></path></svg></button></div>${pending.map(reviewRow).join('') || empty('Новых работ пока нет', 'Здесь появятся отзывы и фотографии учеников.')}</section>${exchangeRequests()}`
+    `<div class="metrics">${metric('♙', 'green', 'Учеников школы', students().length)}${metric(documentSymbol(), '', 'Опубликовано заданий', tasks.length, 'tasks')}${metric('◷', 'gold', 'Ожидают проверки', pending.length, 'tasks', 'pending')}</div><section class="card"><div class="cardhead"><h2>Работы на проверке</h2><button class="link" data-go="tasks" data-task-tab="pending">Все работы <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M4,12H20M14,6L20,12L14,18></path></svg></button></div>${pending.map((row) => reviewRow(row)).join('') || empty('Новых работ пока нет', 'Здесь появятся отзывы и фотографии учеников.')}</section>${exchangeRequests()}`
   );
 }
-function reviewRow(submission) {
+function reviewRow(submission, pending = true) {
   const task = db.tasks.find((row) => row.id === submission.taskId),
     user = db.users.find((row) => row.id === submission.userId);
-  return `<article class="task">${avatar(user)}<div class="task-body"><h3>${esc(task?.title)}</h3><span class="meta">${esc(user?.name)} · ${esc(user?.className)} · ${dateLabel(submission.createdAt)}</span></div><button class="btn soft" data-review="${submission.id}">Проверить</button></article>`;
+  return `<article class="task subject-photo" ${subjectPhotoStyle(task?.subject)}><div class="task-body"><h3>${esc(task?.title)}</h3><span class="meta">${esc(user?.name)}${pending ? ` · ${esc(user?.className)} · ${dateLabel(submission.createdAt)}` : ''}</span></div><button class="btn ${pending ? 'soft' : 'outline'}" data-review="${submission.id}">${pending ? 'Проверить' : 'Посмотреть работу'}</button></article>`;
 }
 function tasks() {
   const teacher = isTeacher();
@@ -712,11 +863,7 @@ function tasks() {
                 ? row.status === 'rejected' && row.reviewOutcome === 'rejected'
                 : row.status === 'approved')
       )
-      .map((row) =>
-        taskTab === 'pending'
-          ? reviewRow(row)
-          : `<article class="task"><span class="tile green">${subjectSymbol(db.tasks.find((task) => task.id === row.taskId)?.subject)}</span><div class="task-body"><h3>${esc(db.tasks.find((task) => task.id === row.taskId)?.title)}</h3><span class="meta">${esc(db.users.find((user) => user.id === row.userId)?.name)}</span></div><button class="btn outline" data-review="${row.id}">Посмотреть работу</button></article>`
-      )
+      .map((row) => reviewRow(row, taskTab === 'pending'))
       .join('');
   } else {
     if (!teacher)
@@ -741,7 +888,7 @@ function tasks() {
         : 'От полезного действия к новому достижению.',
       teacher ? '<button class="btn" data-go="create">+ Создать задание</button>' : ''
     ) +
-    `<div class="tabs">${tabs.map(([value, label]) => `<button data-tab="${value}" class="${taskTab === value ? 'active' : ''}">${label}</button>`).join('')}</div><div class="filters"><input id="task-search" aria-label="Поиск заданий" placeholder="Найти задание…" value="${esc(search)}"><select id="subject-filter" aria-label="Предмет">${['Все предметы', ...SUBJECTS.map((row) => row[0]), 'Внеурочная деятельность'].map((name) => `<option ${subjectFilter === name ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></div>${teacherFilters()}<section class="card task-list">${content || empty(taskTab === 'completed' ? 'Выполненных заданий пока нет' : taskTab === 'pending' ? 'Работ на проверке пока нет' : taskTab === 'declined' ? 'Отклонённых заданий пока нет' : 'Заданий пока нет', 'Здесь появятся задания и их результаты.')}</section>`
+    `<div class="tabs portal-segments" data-segments="tasks" role="group" aria-label="Статус задания"><span class="segment-indicator" aria-hidden="true"></span>${tabs.map(([value, label]) => `<button type="button" data-tab="${value}" aria-pressed="${taskTab === value}" class="${taskTab === value ? 'active' : ''}">${label}</button>`).join('')}</div><div class="filters"><input id="task-search" aria-label="Поиск заданий" placeholder="Найти задание…" value="${esc(search)}"><select id="subject-filter" aria-label="Предмет">${['Все предметы', ...SUBJECTS.map((row) => row[0]), 'Внеурочная деятельность'].map((name) => `<option ${subjectFilter === name ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></div>${teacherFilters()}<section class="card task-list">${content || empty(taskTab === 'completed' ? 'Выполненных заданий пока нет' : taskTab === 'pending' ? 'Работ на проверке пока нет' : taskTab === 'declined' ? 'Отклонённых заданий пока нет' : 'Заданий пока нет', 'Здесь появятся задания и их результаты.')}</section>`
   );
 }
 function createTask() {
@@ -762,10 +909,17 @@ function targetField(type) {
   return `<label>${type === 'parallel' ? 'Параллель' : 'Класс'}<input name="target" required maxlength="15" placeholder="${type === 'parallel' ? 'Например, 8' : 'Например, 8А'}" value="${esc(type === 'parallel' ? grade(currentUser().className) : currentUser().className)}"></label>`;
 }
 function subjects() {
-  return (
-    heading('Мои предметы', 'Все предметы, по которым можно получить оценку.') +
-    `<div class="subject-grid">${SUBJECTS.map(([name, cost], index) => `<section class="card subject-tile"><span class="tile ${['blue', 'gold', ''][index % 3]}">${subjectSymbol(name)}</span><h2>${esc(name)}</h2><p class="subtitle">${cost} баллов для запроса оценки</p><button class="btn soft" data-subject="${esc(name)}">Задания по предмету <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M4,12H20M14,6L20,12L14,18></path></svg></button></section>`).join('')}</div>`
-  );
+  const title = heading('Мои предметы', 'Все предметы, по которым можно получить оценку.');
+  if (!SUBJECTS.length) return title + empty('Предметов пока нет');
+  return title + `<ul class="subject-list">
+    ${SUBJECTS.map(([name, cost]) => `
+      <li>
+        <button type="button" class="subject-row subject-photo" data-subject="${esc(name)}" ${subjectPhotoStyle(name)}>
+          <span class="subject-row-text"><strong>${esc(name)}</strong><small>${cost} баллов для запроса оценки</small></span>
+          <span class="subject-row-arrow">${navIcon('chevron')}</span>
+        </button>
+      </li>`).join('')}
+  </ul>`;
 }
 function ranking(scope = ratingScope) {
   const user = currentUser();
@@ -777,60 +931,68 @@ function ranking(scope = ratingScope) {
     )
     .sort((a, b) => experience(b.id) - experience(a.id) || a.createdAt - b.createdAt);
 }
+function leaderboardLaurel() {
+  const branch = `
+    <path d="M45 58C24 57 13 44 12 23" fill="none" stroke="currentColor" stroke-width="1.2"/>
+    <path d="M13 33C4 30 3 24 4 18c6 3 9 9 9 15Zm1 4c-1-7 1-12 7-16 1 7-2 13-7 16Zm5 9C9 46 4 41 3 35c8 1 13 5 16 11Zm2 2c-3-7-2-13 2-18 4 6 3 12-2 18Zm10 7c-9 3-16 0-19-5 8-2 14 0 19 5Zm2 1c-5-6-6-12-3-18 5 4 7 10 3 18Z" fill="currentColor" fill-opacity=".4" stroke="currentColor" stroke-width="1"/>`;
+  return `<svg class="leaderboard-laurel" viewBox="0 0 96 66" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    ${branch}<g transform="translate(96 0) scale(-1 1)">${branch}</g>
+  </svg>`;
+}
 function rating() {
-  const people = ranking();
   const user = currentUser();
-  const points = experience(user.id);
-  const ownIndex = people.findIndex((person) => person.id === user.id);
-  const place = ownIndex >= 0 && points > 0 ? ownIndex + 1 : null;
-  const leaders = people.filter((person) => experience(person.id) > 0).slice(0, 3);
-  const podium = leaders.length
-    ? `
-    <div class="new-podium">${[1, 0, 2]
-      .filter((index) => leaders[index])
-      .map(
-        (index) => `
-      <article data-profile="${leaders[index].id}" tabindex="0" role="button" aria-label="Открыть профиль ${esc(leaders[index].name)}" class="podium-person place-${index + 1}" style="--order:${index}">
-        <div class="podium-portrait">${index === 0 ? '<span class="winner-crown">♛</span>' : ''}${avatar(leaders[index], 'podium-avatar')}<span class="place-medal">${index + 1}</span></div>
-        <h3>${esc(leaders[index].name)}</h3><div class="podium-block"><strong>${experience(leaders[index].id)}</strong><small>баллов опыта</small></div>
-      </article>`
-      )
-      .join('')}</div>`
-    : empty(
-        'Рейтинг ещё не сформирован',
-        'Первые подтверждённые задания откроют таблицу достижений.'
-      );
+  const entries = ranking().map((person, index) => {
+    const score = experience(person.id);
+    return { person, score, place: score > 0 ? index + 1 : null };
+  });
+  const ownEntry = entries.find(({ person }) => person.id === user.id);
+  const leaders = entries.filter(({ place }) => place !== null).slice(0, 3);
+  const number = new Intl.NumberFormat('ru-RU');
   return (
-    heading('Рейтинг', 'Реальные достижения участников твоей школы.') +
+    heading('Рейтинг', 'Места учеников по баллам опыта за подтверждённые задания.') +
     `
-    <div class="rating-with-position">
-      <section class="ranking-card">
-        <div class="ranking-top"><h2>Лидеры школьной жизни <span>✧</span></h2><span class="season-chip">${new Date().getFullYear()}</span></div>
-        <div class="tabs rating-tabs"><button data-scope="class" class="${ratingScope === 'class' ? 'active' : ''}">Мой класс</button><button data-scope="parallel" class="${ratingScope === 'parallel' ? 'active' : ''}">Параллель</button></div>
-        ${podium}
-        <div class="ranking-list">${people
-          .map(
-            (person, index) => `
-          <div id="ranking-user-${esc(person.id)}" data-profile="${person.id}" tabindex="0" role="button" aria-label="Открыть профиль ${esc(person.name)}" class="rankrow ranking-row" style="--row:${index}">
-            <span class="rank-position">${experience(person.id) > 0 ? index + 1 : '—'}</span>${avatar(person)}
-            <div class="rank-name"><strong>${esc(person.name)}</strong><small>${esc(person.className)}${person.id === user.id ? ' · Это ты' : ''}</small></div>
-            <strong class="rank-score">${experience(person.id)} <span>✦</span></strong>
-          </div>`
-          )
-          .join('')}</div>
-      </section>
-      <section class="rating-position-card" aria-label="Твоё место в рейтинге">
-        <span class="position-caption">ТВОЁ МЕСТО</span>
-        ${avatar(user, 'position-avatar')}
-        <h2>${esc(user.name)}</h2>
-        <p class="position-scope">${ratingScope === 'class' ? 'В твоём классе' : 'Среди параллели'}</p>
-        <div class="position-number">${place ? '#' + place : '—'}</div>
-        <span class="position-unit">${place ? 'место в рейтинге' : 'место ещё не присвоено'}</span>
-        <div class="position-points"><strong>${points}</strong><span>баллов опыта</span></div>
-        <button class="btn light" id="find-my-position" ${ownIndex < 0 ? 'disabled' : ''}>Найти себя в рейтинге ↓</button>
-        ${points === 0 ? '<p class="position-hint">Место появится после первого подтверждённого задания.</p>' : ''}
-      </section>
-    </div>`
+    <section class="leaderboard" aria-labelledby="leaderboard-title">
+      <div class="leaderboard-heading">
+        <h2 id="leaderboard-title">Таблица лидеров</h2>
+        <div class="tabs portal-segments" data-segments="rating" role="group" aria-label="Группа рейтинга">
+          <span class="segment-indicator" aria-hidden="true"></span>
+          <button type="button" data-scope="class" aria-pressed="${ratingScope === 'class'}" class="${ratingScope === 'class' ? 'active' : ''}">Мой класс</button>
+          <button type="button" data-scope="parallel" aria-pressed="${ratingScope === 'parallel'}" class="${ratingScope === 'parallel' ? 'active' : ''}">Параллель</button>
+        </div>
+      </div>
+      ${leaders.length ? `<ol class="leaderboard-podium" aria-label="Первые места">
+        ${leaders.map(({ person, score, place }) => `
+          <li data-place="${place}">
+            <button type="button" class="leaderboard-leader" data-profile="${esc(person.id)}" aria-label="Открыть профиль ${esc(person.name)}">
+              ${place === 1 ? '<svg class="leaderboard-crown" viewBox="0 0 20 14" aria-hidden="true" focusable="false"><path d="m1.5 3.5 4.5 3L10 1l4 5.5 4.5-3-2.5 9H4z" fill="currentColor"/></svg>' : ''}
+              ${leaderboardLaurel()}
+              <span class="leaderboard-portrait">${avatar(person)}</span>
+              <span class="leaderboard-place">${place}</span>
+              <strong class="leaderboard-name">${esc(person.name.trim().split(/\s+/).slice(0, 2).join(' '))}</strong>
+              <span class="leaderboard-score">${number.format(score)} <small>опыта</small></span>
+            </button>
+          </li>`).join('')}
+      </ol>` : '<p class="leaderboard-empty">Первые места появятся после подтверждения заданий.</p>'}
+      ${ownEntry ? `<div class="leaderboard-personal">
+        <div><strong>${ownEntry.place ? 'Твоё место · ' + ownEntry.place : 'Твоё место пока не присвоено'}</strong>
+          <small>Опыт: ${number.format(ownEntry.score)}</small></div>
+        <button type="button" id="find-my-position">Найти себя</button>
+      </div>` : ''}
+      <table class="leaderboard-table" aria-labelledby="leaderboard-title">
+        <thead><tr><th scope="col">Место</th><th scope="col">Ученик</th><th scope="col">Опыт</th></tr></thead>
+        <tbody>${entries.map(({ person, score, place }) => `
+          <tr${person.id === user.id ? ' class="leaderboard-self"' : ''}>
+            <td><span class="leaderboard-place"${place && place <= 3 ? ` data-place="${place}"` : ''}>${place ?? '—'}</span></td>
+            <th scope="row">
+              <button type="button" id="ranking-user-${esc(person.id)}" class="leaderboard-profile" data-profile="${esc(person.id)}" aria-label="Открыть профиль ${esc(person.name)}">
+                ${avatar(person)}
+                <span><strong class="leaderboard-name">${esc(person.name)}</strong><small>${esc(person.className)}${person.id === user.id ? ' · Это ты' : ''}</small></span>
+              </button>
+            </th>
+            <td class="leaderboard-score">${number.format(score)}</td>
+          </tr>`).join('')}</tbody>
+      </table>
+    </section>`
   );
 }
 
@@ -842,8 +1004,6 @@ function findMyPosition() {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   row.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
   row.focus({ preventScroll: true });
-  row.classList.remove('is-located');
-  void row.offsetWidth;
   row.classList.add('is-located');
   clearTimeout(findMyPosition.timer);
   findMyPosition.timer = setTimeout(() => row.classList.remove('is-located'), 2800);
@@ -860,7 +1020,7 @@ function exchange() {
   const points = balance(currentUser().id);
   return (
     heading('Баллы превращаются в результат', 'Выбери предмет и отправь запрос своему учителю.') +
-    `<div class="exchange-summary"><span>Текущий баланс</span><strong>${points} <small>баллов</small></strong></div><div class="exchange-list">${SUBJECTS.map(
+    `${renderBalance(points)}<div class="exchange-list">${SUBJECTS.map(
       ([name, cost], index) => {
         const pending = db.exchanges.some(
           (row) =>
@@ -869,17 +1029,70 @@ function exchange() {
         const teachers = db.users.filter(
           (u) => u.role === 'teacher' && (u.subjects || []).includes(name)
         );
-        return `<section class="card exchange-row"><span class="exchange-row-icon">${subjectSymbol(name)}</span><div class="exchange-row-body"><h3>${esc(name)}</h3><p>${teachers.length ? 'Учителей по предмету: ' + teachers.length : 'Учитель пока не указал этот предмет'}</p></div><span class="exchange-price">✦ ${cost}<small>баллов</small></span><div class="exchange-row-progress"><div class="progress"><i style="width:${Math.min(100, (points / cost) * 100)}%"></i></div><small>${points >= cost ? 'Баллов достаточно' : 'Ещё ' + (cost - points) + ' баллов'}</small></div><button class="btn ${points < cost ? 'outline' : 'soft'}" data-exchange="${esc(name)}" ${points < cost || pending || !teachers.length ? 'disabled' : ''}>${pending ? 'На рассмотрении' : !teachers.length ? 'Нет учителя' : 'Запросить оценку <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>'}</button></section>`;
+        return `<section class="card exchange-row subject-photo" ${subjectPhotoStyle(name)}><div class="exchange-row-body"><h3>${esc(name)}</h3><p>${teachers.length ? 'Учителей по предмету: ' + teachers.length : 'Учитель пока не указал этот предмет'}</p></div><span class="exchange-price">✦ ${cost}<small>баллов</small></span><div class="exchange-row-progress"><div class="progress"><i style="width:${Math.min(100, (points / cost) * 100)}%"></i></div><small>${points >= cost ? 'Баллов достаточно' : 'Ещё ' + (cost - points) + ' баллов'}</small></div><button class="btn ${points < cost ? 'outline' : 'soft'}" data-exchange="${esc(name)}" ${points < cost || pending || !teachers.length ? 'disabled' : ''}>${pending ? 'На рассмотрении' : !teachers.length ? 'Нет учителя' : 'Запросить оценку <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>'}</button></section>`;
       }
     ).join('')}</div>${exchangeRequests()}`
   );
 }
+const EXCHANGE_SUBJECT_GLYPHS = {
+  math: '<path d="M6 3.5v6m-3-3h6m6 0h6M4 15l4.5 4.5m0-4.5L4 19.5m11-3.75h6m-6 3.5h6"/>',
+  russian: '<path d="m4 19 2-5L16.5 3.5l4 4L10 18zm2-5 4 4m5-13 4 4M3 21h18"/>',
+  literature: '<path d="M12 7c-2.5-2-5.5-2.5-9-1v13c3.5-1.5 6.5-1 9 1 2.5-2 5.5-2.5 9-1V6c-3.5-1.5-6.5-1-9 1Zm0 0v13"/>',
+  geography: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3.5 12h17"/>',
+  history: '<path d="m3 8 9-5 9 5ZM5 11v6m4.5-6v6m5-6v6m4.5-6v6M3 20h18"/>',
+  informatics: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 20h8m-4-3v3M10 8l-2 2 2 2m4-4 2 2-2 2"/>',
+  biology: '<path d="M19.5 4c-.1 7-2.5 12-8.5 12a5 5 0 0 1-5-5c0-5 5.5-6.5 13.5-7ZM4 20l11-11"/>',
+  physics: '<path d="m13 2-8 12h6l-1 8 9-12h-6z"/>',
+  chemistry: '<path d="M9 3h6m-5 0v6l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3M8.5 14h7"/>',
+  languages: '<path d="M4 4h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-5l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm14 4h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3m-5-8 3-3 3 3"/>',
+  'social-studies': '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-16a3 3 0 0 1 0 6m6 10v-2a5 5 0 0 0-4-5"/>',
+  culture: '<path d="M12 2.8v3.5m-5 6V10c0-2 2.5-3.5 5-5.2 2.5 1.7 5 3.2 5 5.2v2.3M5 20h14v-7.5H5Zm5 0v-3a2 2 0 0 1 4 0v3"/>',
+  technology: '<path d="m5 19 9-9m-2-4 5-3 4 4-3 5-4-1ZM5 5l3 3m-5-1 4-4m9 13 4 4"/>',
+  music: '<path d="M9 17V6l10-2v11M9 10l10-2"/><ellipse cx="6" cy="17" rx="3" ry="2.3"/><ellipse cx="16" cy="15" rx="3" ry="2.3"/>',
+  art: '<path d="M20.5 10.5c0 3-2 4.5-5 4.5h-1.2a1.7 1.7 0 0 0-1.2 3c1.1 1.1.2 2.5-1.4 2.5a8.5 8.5 0 0 1 .3-17c4.7 0 8.5 3.1 8.5 7Z"/><path d="M7 10h.1m3-3h.1m4.3.5h.1m2.9 3h.1"/>',
+  sports: '<circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3.5v17M5.1 6.4a7 7 0 0 1 0 11.2m13.8-11.2a7 7 0 0 0 0 11.2"/>',
+  safety: '<path d="M12 3 4.5 6.2v5.3c0 4.3 2.5 7 7.5 9.5 5-2.5 7.5-5.2 7.5-9.5V6.2ZM8.5 12l2.2 2.2 4.8-4.8"/>',
+};
+
+function exchangeRequestIcon(subject) {
+  const glyph = EXCHANGE_SUBJECT_GLYPHS[SUBJECT_ICONS[subject]?.[0]] ||
+    '<path d="M6 3h8l4 4v14H6Zm8 0v5h4M9 12h6m-6 4h6"/>';
+  return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${glyph}</svg>`;
+}
+
 function exchangeRequests() {
-  const rows = db.exchanges.filter((row) =>
-    isTeacher() ? row.teacherId === currentUser().id : row.userId === currentUser().id
-  );
+  const teacher = isTeacher();
+  const userId = currentUser().id;
+  const rows = db.exchanges.filter((row) => (teacher ? row.teacherId : row.userId) === userId);
   if (!rows.length) return '';
-  return `<section class="card requests-card"><h2>Запросы на обмен</h2>${rows.map((row) => `<article class="task"><div class="task-body"><h3>${esc(row.subject)}</h3><span class="meta">${row.cost} баллов · ${esc(db.users.find((user) => user.id === row.userId)?.name)}</span></div>${isTeacher() && row.status === 'pending' ? `<button class="btn soft" data-exchange-approve="${row.id}">Одобрить</button><button class="link" data-exchange-reject="${row.id}">Отклонить</button>` : `<span class="pill">${{ pending: 'На рассмотрении', approved: 'Одобрено', rejected: 'Отклонено' }[row.status]}</span>`}</article>`).join('')}</section>`;
+  const states = {
+    pending: ['На рассмотрении', navIcon('history')],
+    approved: ['Одобрено', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.3 2.3 4.7-4.7"/></svg>'],
+    rejected: ['Отклонено', navIcon('close')],
+  };
+  return `<section class="exchange-requests" aria-labelledby="exchange-requests-title">
+    <h2 id="exchange-requests-title">Запросы на обмен</h2>
+    <div class="exchange-request-list">
+      ${rows.map((row, index) => {
+        const person = db.users.find((entry) => entry.id === (teacher ? row.userId : row.teacherId));
+        const [label, icon] = states[row.status] || states.pending;
+        return `<article class="exchange-request" style="--request-delay:${Math.min(index, 4) * 32}ms">
+          <span class="exchange-request-icon">${exchangeRequestIcon(row.subject)}</span>
+          <div class="exchange-request-body">
+            <h3>${esc(row.subject)}</h3>
+            <p><span>${row.cost} баллов</span>${person ? `<span class="exchange-request-person">${esc(person.name)}</span>` : ''}</p>
+          </div>
+          <div class="exchange-request-end">
+            <span class="exchange-request-status" data-status="${esc(row.status)}">${icon}${label}</span>
+            ${teacher && row.status === 'pending' ? `<div class="exchange-request-actions">
+              <button type="button" data-exchange-approve="${esc(row.id)}">Одобрить</button>
+              <button type="button" data-exchange-reject="${esc(row.id)}">Отклонить</button>
+            </div>` : ''}
+          </div>
+        </article>`;
+      }).join('')}
+    </div>
+  </section>`;
 }
 function historyPage() {
   const activities = (db.activities || []).map((event) => {
@@ -893,13 +1106,35 @@ function historyPage() {
   const rows = [...activities, ...exchanges].sort((a, b) => b.createdAt - a.createdAt);
   const labels = {
     pending: 'Отправлено на проверку',
-    approved: 'Выполнено',
+    approved: 'Принято',
     revision: 'На доработке',
     rejected: 'Отклонено',
   };
+  const cards = rows.map((row) => {
+    if (row.kind === 'exchange') {
+      return `<article class="activity-row activity-exchange">
+        <div class="activity-body"><strong>${esc(row.text)}</strong><span class="meta">${dateLabel(row.createdAt)}</span></div>
+        <strong class="activity-result">${row.amount > 0 ? '+' : ''}${row.amount}</strong>
+      </article>`;
+    }
+    const subject = row.task?.subject;
+    const result = row.status === 'approved' && row.task ? '+' + row.task.points + ' баллов' : 'Подробнее';
+    return `<button type="button" class="activity-row subject-photo" data-activity="${esc(row.id)}" ${subjectPhotoStyle(subject)}>
+      <span class="activity-body">
+        <strong>${esc(row.task?.title || 'Задание')}</strong>
+        <span class="meta">
+          ${subject ? `<span class="pill">${esc(subject)}</span>` : ''}
+          <span class="activity-status" data-status="${esc(row.status)}">${esc(labels[row.status] || row.status)}</span>
+          <span>${dateLabel(row.createdAt)}</span>
+        </span>
+        ${row.teacherComment ? `<span class="activity-comment">Учитель: ${esc(row.teacherComment)}</span>` : ''}
+      </span>
+      <span class="activity-result">${result}</span>
+    </button>`;
+  }).join('');
   return (
     heading('История активности', 'Задания, решения учителей и обмен баллов.') +
-    `<section class="card activity-list">${rows.map((row) => (row.kind === 'submission' ? `<button class="activity-row" data-activity="${esc(row.id)}"><span class="tile ${row.status === 'approved' ? 'green' : ''}">${row.status === 'approved' ? '✓' : row.status === 'pending' ? '◷' : row.status === 'revision' ? revisionSymbol() : '×'}</span><span class="activity-body"><strong>${esc(row.task?.title || 'Задание')}</strong><span class="meta"><span class="pill">${esc(row.task?.subject || '')}</span><span>${labels[row.status] || row.status}</span><span>${dateLabel(row.createdAt)}</span></span>${row.teacherComment ? `<span class="activity-comment">Учитель: ${esc(row.teacherComment)}</span>` : ''}</span><span class="activity-result">${row.status === 'approved' ? '+' + row.task?.points + ' ✦' : 'Подробнее <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>'}</span></button>` : `<article class="activity-row"><span class="tile gold">⇄</span><div class="activity-body"><strong>${esc(row.text)}</strong><span class="meta">${dateLabel(row.createdAt)}</span></div><strong>${row.amount > 0 ? '+' : ''}${row.amount}</strong></article>`)).join('') || empty('История пока пуста', 'Здесь сохранятся отправки работ и решения учителей.')}</section>`
+    `<section class="card activity-list">${cards || empty('История пока пуста', 'Здесь сохранятся отправки работ и решения учителей.')}</section>`
   );
 }
 function activityDetail(eventId) {
@@ -907,6 +1142,26 @@ function activityDetail(eventId) {
   const submission = db.submissions.find((row) => row.id === event?.submissionId);
   if (submission) taskDetail(submission.taskId, event);
 }
+function profileSymbol(name) {
+  const paths = {
+    points: '<path d="M12 3c1.3 5.1 3.9 7.7 9 9-5.1 1.3-7.7 3.9-9 9-1.3-5.1-3.9-7.7-9-9 5.1-1.3 7.7-3.9 9-9Z"/>',
+    award: '<circle cx="12" cy="9" r="5.5"/><path d="m8.4 13.2-2.1 7 3.4-1.2 2.3 1.7 2.3-1.7 3.4 1.2-2.1-7"/>',
+    'first-task': '<path d="M12 20v-8m0 3c-4.8 0-7.5-2.6-7.5-7 4.5 0 7.5 2 7.5 7Zm0-2c0-4.8 2.6-7.4 7.4-7.4 0 4.5-2.4 7.4-7.4 7.4Z"/>',
+    'five-tasks': '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8ZM18.5 14v6m-3-3h6"/>',
+    'ten-tasks': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+    'level-active': '<path d="m13.8 3-8 11h5.4L10.2 21l8-11h-5.4Z"/>',
+    'level-leader': '<path d="m4 7 4 3.5L12 5l4 5.5L20 7l-2 10H6ZM8 20h8"/>',
+    arrow: '<path d="M6 18 18 6M8 6h10v10"/>',
+  };
+  if (name === 'tasks') return navIcon(name);
+  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name] || paths.award}</svg>`;
+}
+
+function profileMetric(icon, value, label) {
+  return `<span class="profile-glyph">${profileSymbol(icon)}</span>
+    <span class="profile-metric-copy"><strong>${value}</strong><small>${label}</small></span>`;
+}
+
 function profile() {
   const requested = new URLSearchParams(location.hash.split('?')[1] || '').get('id');
   const user = db.users.find((row) => row.id === (requested || currentUser().id));
@@ -922,26 +1177,40 @@ function profile() {
       own ? 'Мой профиль' : 'Профиль участника',
       own ? 'Твоё пространство и участники школы.' : 'Достижения и предметы участника.',
       own
-        ? ''
+        ? '<button type="button" class="btn outline" id="show-school-directory">Участники школы</button>'
         : '<button class="btn outline" data-go="profile"><svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M20,12H4M10,6L4,12L10,18></path></svg> Мой профиль</button>'
     ) +
     `
     <section class="card public-profile">
-      <div class="public-profile-cover"><span>✧</span></div>
+      <div class="public-profile-cover profile-cover-neon" aria-hidden="true"></div>
       <div class="public-profile-content">
         ${avatar(user, 'public-profile-avatar')}
         <div class="public-profile-title"><h2>${esc(user.name)}</h2><span class="profile-role-pill">${user.role === 'teacher' ? 'Учитель' : levelName(earned)}</span></div>
         <p class="subtitle">${esc(user.school)}${user.className ? ' · ' + esc(user.className) : ''}</p>
-        ${own ? `<div class="avatar-upload-actions"><label class="avatar-picker btn soft">Изменить фото<input id="avatar-upload" type="file" accept="image/jpeg,image/png,image/webp"></label>${user.avatar ? '<button id="remove-avatar" class="link">Удалить фото</button>' : ''}</div>` : ''}
+        ${own ? avatarEditor(user) : ''}
         ${
           user.role === 'student'
-            ? `<div class="public-profile-stats"><div><span class="tile gold">✦</span><strong>${earned}</strong><small>Всего заработано баллов</small></div><div><span class="tile green">✓</span><strong>${completed}</strong><small>Всего выполнено заданий</small></div><button data-achievements="${user.id}" class="achievement-stat"><span class="tile">🏅</span><strong>${awards.length}</strong><small>Достижения <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></small></button></div><button class="btn achievements-button" data-achievements="${user.id}">Открыть достижения <span>${awards.length}</span> <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></button><div class="profile-awards-preview">${
+            ? `<div class="public-profile-stats">
+                <div class="profile-stat">${profileMetric('points', earned, 'Всего заработано баллов')}</div>
+                <div class="profile-stat">${profileMetric('tasks', completed, 'Всего выполнено заданий')}</div>
+                <button type="button" data-achievements="${user.id}" class="profile-stat achievement-stat">
+                  ${profileMetric('award', awards.length, 'Достижения')}
+                  <span class="profile-link-arrow">${profileSymbol('arrow')}</span>
+                </button>
+              </div>
+              <button type="button" class="btn achievements-button" data-achievements="${user.id}">
+                Открыть достижения <span>${awards.length}</span>${profileSymbol('arrow')}
+              </button>
+              <div class="profile-awards-preview">${
                 awards
                   .slice(-3)
                   .reverse()
                   .map(
                     (award) =>
-                      `<div class="mini-award"><span>${award.icon}</span><div><strong>${esc(award.title)}</strong><small>${esc(award.description)}</small><small>${dateLabel(award.earnedAt)}</small></div></div>`
+                      `<article class="mini-award">
+                        <span class="profile-glyph">${profileSymbol(award.id)}</span>
+                        <div><strong>${esc(award.title)}</strong><small>${esc(award.description)}</small><time>${dateLabel(award.earnedAt)}</time></div>
+                      </article>`
                   )
                   .join('') || '<p class="level-foot">Здесь появятся первые достижения ученика.</p>'
               }</div>`
@@ -954,20 +1223,39 @@ function profile() {
 }
 
 function people() {
-  const users = db.users
-    .filter((u) => u.role === peopleRole)
+  const members = db.users.filter((user) => sameSchool(user, currentUser()));
+  const users = members
+    .filter((user) => user.role === peopleRole)
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  return `<section class="profile-directory"><div class="directory-heading"><h2>Участники школы</h2><p class="subtitle">Учителя и ученики рядом с тобой</p></div><div class="tabs" role="tablist" aria-label="Участники школы">${[
-    ['teacher', 'Учителя'],
-    ['student', 'Ученики'],
-  ]
-    .map(
-      ([role, label]) =>
-        `<button role="tab" aria-selected="${peopleRole === role}" data-people-role="${role}" class="${peopleRole === role ? 'active' : ''}">${label}<span>${db.users.filter((u) => u.role === role).length}</span></button>`
-    )
-    .join(
-      ''
-    )}</div><div class="people-grid" role="tabpanel" aria-label="${peopleRole === 'teacher' ? 'Учителя' : 'Ученики'}">${users.map((user) => `<button class="card person-card" data-profile="${user.id}">${avatar(user)}<span><strong>${esc(user.name)}</strong><small>${user.role === 'teacher' ? esc((user.subjects || []).join(' · ') || 'Предметы пока не указаны') : esc(user.className)} · ${esc(user.school)}</small></span><b><svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></b></button>`).join('') || empty(peopleRole === 'teacher' ? 'Учителей пока нет' : 'Учеников пока нет')}</div></section>`;
+  const labels = [['teacher', 'Учителя'], ['student', 'Ученики']];
+  return `<section class="profile-directory" id="school-directory" aria-labelledby="directory-title">
+    <div class="directory-heading"><h2 id="directory-title">Участники школы</h2></div>
+    <div class="tabs portal-segments" data-segments="people" role="tablist" aria-label="Участники школы">
+      <span class="segment-indicator" aria-hidden="true"></span>
+      ${labels.map(([role, label]) => `
+        <button type="button" role="tab" id="people-tab-${role}" aria-controls="people-panel"
+          tabindex="${peopleRole === role ? 0 : -1}" aria-selected="${peopleRole === role}"
+          data-people-role="${role}" class="${peopleRole === role ? 'active' : ''}">
+          ${label}<span>${members.filter((user) => user.role === role).length}</span>
+        </button>`).join('')}
+    </div>
+    <div id="people-panel" role="tabpanel" aria-labelledby="people-tab-${peopleRole}">
+      ${users.length ? `<ul class="member-list">${users.map((user) => {
+        const own = user.id === currentUser().id;
+        const details = user.role === 'teacher'
+          ? (user.subjects || []).join(' · ') || 'Предметы не указаны'
+          : user.className ? 'Класс ' + user.className : 'Класс не указан';
+        return `<li><button type="button" class="member-row" data-profile="${esc(user.id)}">
+          <span class="member-avatar" aria-hidden="true">${avatar(user)}</span>
+          <span class="member-info">
+            <span class="member-name"><strong>${esc(user.name)}</strong>${own ? '<small>Вы</small>' : ''}</span>
+            <span class="member-detail">${esc(details)}</span>
+          </span>
+          <span class="member-open">${navIcon('chevron')}</span>
+        </button></li>`;
+      }).join('')}</ul>` : empty(peopleRole === 'teacher' ? 'Учителей пока нет' : 'Учеников пока нет')}
+    </div>
+  </section>`;
 }
 function editTeacherSubjects() {
   const user = currentUser();
@@ -997,8 +1285,16 @@ function achievementDialog(userId) {
   if (!user || user.role !== 'student') return;
   const awards = earnedAchievements(user).sort((a, b) => b.earnedAt - a.earnedAt);
   showModal(
-    `<div class="sheet-header"><h2>Достижения</h2><button class="sheet-close" data-close aria-label="Закрыть">×</button></div><div class="achievement-catalog"><div class="achievement-owner">${avatar(user)}<div><strong>${esc(user.name)}</strong><small>Получено за всё время: ${awards.length}</small></div></div>${awards.length ? `<div class="achievement-grid">${awards.map((award) => `<article class="earned-achievement"><span class="achievement-medallion ${award.kind === 'level' ? 'level-medallion' : ''}">${award.icon}</span><h3>${esc(award.title)}</h3><p>${esc(award.description)}</p><time>Получено ${dateLabel(award.earnedAt)}</time></article>`).join('')}</div>` : empty('Достижений пока нет', 'Выполняй задания и открывай новые уровни.')}</div>`,
-    'task-sheet achievements-sheet'
+    `<div class="sheet-header"><h2 id="achievement-title">Достижения</h2><button type="button" class="sheet-close" data-close aria-label="Закрыть">${navIcon('close')}</button></div>
+    <div class="achievement-catalog">
+      <div class="achievement-owner">${avatar(user)}<div><strong>${esc(user.name)}</strong><small>Получено за всё время: ${awards.length}</small></div></div>
+      ${awards.length ? `<div class="achievement-grid">${awards.map((award) => `<article class="earned-achievement">
+        <span class="profile-glyph">${profileSymbol(award.id)}</span>
+        <div><h3>${esc(award.title)}</h3><p>${esc(award.description)}</p><time>Получено ${dateLabel(award.earnedAt)}</time></div>
+      </article>`).join('')}</div>` : empty('Достижений пока нет', 'Выполняй задания и открывай новые уровни.')}
+    </div>`,
+    'task-sheet achievements-sheet',
+    'achievement-title'
   );
 }
 
@@ -1010,9 +1306,9 @@ function reports() {
     heading(
       'Отчёты',
       'Сводка опубликованных заданий.',
-      '<button class="btn" id="export">↓ Скачать CSV</button>'
+      '<button type="button" class="btn" id="export">Скачать CSV</button>'
     ) +
-    `<section class="card">${myTasks().map(taskRow).join('') || empty('Заданий пока нет')}</section>${exchangeRequests()}`
+    `<section class="card"><div class="task-list report-task-list">${myTasks().map(taskRow).join('') || empty('Заданий пока нет')}</div></section>${exchangeRequests()}`
   );
 }
 
@@ -1031,10 +1327,49 @@ function taskDetail(taskId, activity = null) {
       ?.split('\n')
       .map((row) => row.trim())
       .filter(Boolean) || [];
+  const canSubmit = !isTeacher() && !activity && !task.archived && (!submission || outcome === 'revision');
+  const status = {
+    pending: ['На проверке', 'Результат отправлен. Ожидай подтверждения учителя.'],
+    approved: ['Принято', 'Баллы начислены.'],
+    revision: ['На доработке', 'Уточни результат и отправь работу повторно.'],
+    rejected: ['Отклонено', 'Повторная отправка закрыта.'],
+  }[outcome];
+  const audience = isTeacher()
+    ? task.targetType === 'student'
+      ? db.users.find((user) => user.id === task.target)?.name
+      : task.targetType === 'parallel' ? task.target + ' классы' : task.target
+    : '';
   showModal(
-    `<div class="sheet-header"><button class="sheet-back" data-close aria-label="Назад"><svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M20,12H4M10,6L4,12L10,18></path></svg></button><h2>Задание</h2><button class="sheet-close" data-close aria-label="Закрыть">×</button></div><section class="detail-surface"><div class="detail-top"><span class="tile detail-icon">${subjectSymbol(task.subject)}</span><div><h2>${esc(task.title)}</h2><div class="meta"><span class="pill">${esc(task.subject)}</span><span class="points">✦ +${task.points} баллов</span></div></div></div><p class="task-description">${esc(task.description)}</p><div class="detail-meta"><span>◷ До ${dateLabel(task.deadline)}</span><span>✓ После подтверждения учителя</span></div><h3>Как выполнить</h3><ol class="instruction-list">${(steps.length ? steps : ['Выполни условия задания.', 'Напиши отзыв и при необходимости добавь фотографии.', 'Отправь результат учителю на проверку.']).map((step) => `<li>${esc(step)}</li>`).join('')}</ol>${teacherComment ? `<section class="teacher-feedback"><h3>Сообщение учителя</h3><p>${esc(teacherComment)}</p></section>` : ''}${outcome === 'revision' ? '<p class="notice">Учитель вернул работу на доработку. Уточни результат и отправь его повторно.</p>' : outcome === 'rejected' ? '<p class="notice">Учитель отклонил работу. Повторная отправка закрыта.</p>' : ''}${activity ? `<p class="activity-event-caption">${esc({ pending: 'Отправлено на проверку', approved: 'Выполнено', revision: 'На доработке', rejected: 'Отклонено' }[outcome])} · ${dateLabel(activity.createdAt)}</p>` : ''}${isTeacher() ? `<p class="notice">Доступ: ${esc(task.targetType === 'student' ? db.users.find((user) => user.id === task.target)?.name : task.targetType === 'parallel' ? task.target + ' классы' : task.target)}</p>` : activity ? '' : submission?.status === 'rejected' && submission.reviewOutcome === 'rejected' ? '' : submission?.status === 'approved' ? '<div class="completed-strip">✓ Задание выполнено · баллы начислены</div>' : submission?.status === 'pending' ? '<div class="notice">Результат отправлен. Ожидай подтверждения учителя.</div>' : task.archived ? '<div class="notice">Задание в архиве. История и результаты сохранены; новые ответы не принимаются.</div>' : `<button class="btn detail-submit" id="start-submit">Отправить на проверку <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></button>`}</section>`,
-    'task-sheet'
+    `<div class="sheet-header">
+      <button type="button" class="sheet-back" data-close aria-label="Назад">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6"/></svg>
+      </button>
+      <span>Задание</span>
+      <button type="button" class="sheet-close" data-close aria-label="Закрыть">${navIcon('close')}</button>
+    </div>
+    <div class="task-detail-content">
+      <div class="task-detail-hero" ${subjectPhotoStyle(task.subject)}>
+        <h2 id="task-detail-title" tabindex="-1">${esc(task.title)}</h2>
+        <div class="task-detail-tags"><span>${esc(task.subject)}</span><strong>+${task.points} баллов</strong></div>
+      </div>
+      <p class="task-description">${esc(task.description)}</p>
+      <div class="task-detail-meta"><span>Срок до ${dateLabel(task.deadline)}</span><span>Баллы после подтверждения учителя</span></div>
+      <section class="task-detail-steps">
+        <h3>Как выполнить</h3>
+        <ol class="instruction-list">${(steps.length ? steps : ['Выполни условия задания.', 'Напиши отзыв и при необходимости добавь фотографии.', 'Отправь результат учителю на проверку.']).map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
+      </section>
+      ${teacherComment ? `<section class="teacher-feedback"><h3>Сообщение учителя</h3><p>${esc(teacherComment)}</p></section>` : ''}
+      ${status ? `<p class="task-detail-status" data-status="${outcome}"><strong>${status[0]}</strong> <span>${activity ? esc(dateLabel(activity.createdAt)) : status[1]}</span></p>` : ''}
+      ${audience ? `<p class="task-detail-extra">Доступ: ${esc(audience)}</p>` : ''}
+      ${!activity && !isTeacher() && task.archived && !['approved', 'pending', 'rejected'].includes(outcome) ? '<p class="task-detail-extra">Задание в архиве. История и результаты сохранены. Новые ответы не принимаются.</p>' : ''}
+      ${canSubmit ? `<button type="button" class="task-detail-cta" id="start-submit">Отправить на проверку
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 19 14-14M8 5h11v11"/></svg>
+      </button>` : ''}
+    </div>`,
+    'task-sheet task-detail-sheet',
+    'task-detail-title'
   );
+  $('#task-detail-title', modal).focus({ preventScroll: true });
   $('#start-submit', modal)?.addEventListener('click', () => submissionForm(task.id));
 }
 function submissionForm(taskId) {
@@ -1044,33 +1379,39 @@ function submissionForm(taskId) {
   pendingPhotos = prior?.photos ? [...prior.photos] : [];
   photoBusy = false;
   showModal(
-    `<div class="sheet-header"><button class="sheet-back" id="back-detail" aria-label="Назад"><svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M20,12H4M10,6L4,12L10,18></path></svg></button><h2>Результат выполнения</h2><button class="sheet-close" data-close aria-label="Закрыть">×</button></div><section class="detail-surface"><h2>${esc(task.title)}</h2><p class="subtitle">Расскажи, что получилось. Учитель увидит отзыв и фотографии.</p><form id="submission-form"><label>Твой отзыв<textarea name="review" required maxlength="3000" placeholder="Опиши результат выполнения задания">${esc(prior?.review || '')}</textarea></label><div class="photo-field"><label class="photo-picker">＋ Прикрепить фотографии<input id="evidence-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><span class="meta">До 3 фото · JPG, PNG, WebP · до 8 МБ каждое</span><div id="photo-previews" class="photo-previews"></div></div><label class="condition-check"><input name="confirmed" type="checkbox" required><span>Я выполнил(а) условия задания и отправляю свой результат на проверку.</span></label><button class="btn detail-submit" type="submit">Отправить учителю <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></button><p class="form-error" role="alert"></p></form></section>`,
+    `<div class="sheet-header"><button class="sheet-back" id="back-detail" aria-label="Назад"><svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M20,12H4M10,6L4,12L10,18></path></svg></button><h2>Результат выполнения</h2><button class="sheet-close" data-close aria-label="Закрыть">×</button></div><section class="detail-surface"><h2>${esc(task.title)}</h2><p class="subtitle">Расскажи, что получилось. Учитель увидит отзыв и фотографии.</p><form id="submission-form"><label>Твой отзыв<textarea name="review" required maxlength="3000" placeholder="Опиши результат выполнения задания">${esc(prior?.review || '')}</textarea></label><div class="photo-field">${fileUpload('evidence-files', 'Прикрепить фотографии', 'До 3 фото · JPG, PNG, WebP · до 8 МБ каждое', { multiple: true })}<div id="photo-previews" class="photo-previews"></div></div><label class="condition-check"><input name="confirmed" type="checkbox" required><span>Я выполнил(а) условия задания и отправляю свой результат на проверку.</span></label><button class="btn detail-submit" type="submit">Отправить учителю <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></button><p class="form-error" role="alert"></p></form></section>`,
     'task-sheet'
   );
   $('#back-detail').onclick = () => taskDetail(taskId);
   bindDraft($('#submission-form'), 'submission:' + taskId, ['review']);
   renderPhotos();
-  $('#evidence-files').onchange = async (event) => {
-    const files = [...event.target.files];
+  const form = $('#submission-form');
+  const fileInput = $('#evidence-files', form);
+  const submit = $('button[type="submit"]', form);
+  bindFileUpload(fileInput, async (files) => {
+    if (photoBusy || !files.length) return;
     if (pendingPhotos.length + files.length > 3) {
-      toast('Можно добавить не более 3 фотографий');
+      fileUploadStatus(fileInput, 'error', 'Можно добавить не более 3 фотографий.');
+      fileInput.value = '';
       return;
     }
     photoBusy = true;
-    $('#submission-form button[type="submit"]').disabled = true;
+    fileInput.disabled = submit.disabled = true;
+    fileUploadStatus(fileInput, 'busy', 'Обрабатываем фотографии…');
     try {
       const converted = await Promise.all(files.map((file) => imageData(file, 1000, 0.76)));
+      if (!form.isConnected || !modal.open) return;
       pendingPhotos.push(...converted);
       renderPhotos();
     } catch (error) {
-      toast(error.message);
+      if (form.isConnected) fileUploadStatus(fileInput, 'error', error.message);
     } finally {
-      photoBusy = false;
-      const button = $('#submission-form button[type="submit"]');
-      if (button) button.disabled = false;
+      if (form.isConnected || !$('#submission-form')) photoBusy = false;
+      fileInput.disabled = submit.disabled = false;
+      fileInput.value = '';
     }
-  };
-  $('#submission-form').onsubmit = (event) => {
+  });
+  form.onsubmit = (event) => {
     event.preventDefault();
     const data = new FormData(event.target);
     sendSubmission(taskId, data.get('review'), data.has('confirmed'));
@@ -1079,6 +1420,7 @@ function submissionForm(taskId) {
 function renderPhotos() {
   const box = $('#photo-previews');
   if (!box) return;
+  fileUploadStatus($('#evidence-files'), pendingPhotos.length ? 'success' : '', pendingPhotos.length ? `Фото прикреплено: ${pendingPhotos.length} из 3` : '');
   box.innerHTML = pendingPhotos
     .map(
       (photo, index) =>
@@ -1122,33 +1464,46 @@ async function imageData(file, size = 1000, quality = 0.78) {
     URL.revokeObjectURL(url);
   }
 }
-async function changeAvatar(file) {
-  if (avatarBusy || processing || !currentUser()) return;
-  const userId = currentUser().id;
+async function changeAvatar(source) {
+  const user = currentUser();
+  const upload = typeof source !== 'string';
+  if (!user || avatarBusy || processing || (!upload && source === user.avatar)) return;
+  const userId = user.id;
+  const editor = $('.profile-avatar-editor');
+  if (!editor) return;
+  const status = $('.avatar-edit-message', editor);
+  const fileInput = $('#avatar-upload', editor);
+  const activeControl = document.activeElement;
+  const preset = upload ? '' : avatarPreset(source);
   avatarBusy = true;
-  const input = $('#avatar-upload'),
-    remove = $('#remove-avatar');
-  if (input) input.disabled = true;
-  if (remove) remove.disabled = true;
-  toast(file ? 'Загружаем и сохраняем фото…' : 'Удаляем фото…');
+  editor.disabled = true;
+  status.textContent = upload ? '' : 'Сохраняем аватар…';
+  if (upload) fileUploadStatus(fileInput, 'busy', 'Обрабатываем и сохраняем фото…');
   try {
-    const photo = file ? await imageData(file, 320) : '';
+    const value = upload ? await imageData(source, 320) : source;
     await mutate(() => {
       if (currentUser()?.id !== userId)
-        throw new Error('Аккаунт изменился. Повторите загрузку в нужном профиле.');
-      currentUser().avatar = photo;
+        throw new Error('Аккаунт изменился. Повторите действие в нужном профиле.');
+      currentUser().avatar = value;
     });
     render();
-    toast(file ? 'Фото профиля сохранено' : 'Фото профиля удалено');
+    if (upload) fileUploadStatus($('#avatar-upload'), 'success', 'Фото сохранено');
+    if (editor.contains(activeControl)) {
+      const nextControl = preset ? $(`[data-avatar-preset="${preset}"]`) : $('#avatar-upload');
+      nextControl?.focus({ preventScroll: true });
+    }
+    toast(upload ? 'Фото профиля сохранено' : preset ? 'Аватар сохранён' : 'Инициалы восстановлены');
   } catch (error) {
-    toast(error.message);
+    if (!editor.isConnected) toast(error.message);
+    else if (upload) fileUploadStatus(fileInput, 'error', error.message);
+    else status.textContent = error.message;
   } finally {
     avatarBusy = false;
-    if (input?.isConnected) {
-      input.disabled = false;
-      input.value = '';
+    if (editor.isConnected) {
+      editor.disabled = false;
+      $('#avatar-upload', editor).value = '';
+      if (editor.contains(activeControl)) activeControl.focus({ preventScroll: true });
     }
-    if (remove?.isConnected) remove.disabled = false;
   }
 }
 async function sendSubmission(taskId, review, confirmed) {
@@ -1309,26 +1664,52 @@ async function decideSubmission(submissionId, outcome) {
 
 function notificationDialog() {
   const rows = myNotifications();
+  const unread = rows.filter((row) => !row.read).length;
   showModal(
-    `<div class="sheet-header"><h2>Уведомления</h2><button class="sheet-close" data-close aria-label="Закрыть">×</button></div><div class="notification-list">${rows.map((row) => `<button class="notification-item ${row.read ? '' : 'unread'}" data-notification="${row.id}"><span class="tile ${row.type === 'reward' ? 'green' : ''}">${notificationSymbol(row)}</span><span><strong>${esc(row.title)}</strong><small>${esc(row.text)}</small><time>${dateLabel(row.createdAt)}</time></span>${row.read ? '' : '<i></i>'}</button>`).join('') || empty('Уведомлений пока нет', 'Новые задания и достижения появятся здесь.')}</div>`,
-    'notifications-sheet'
+    `<div class="notice-panel-heading">
+      <div><h2 id="notification-title">Уведомления</h2>${unread ? `<span class="notice-total">Непрочитано ${unread}</span>` : ''}</div>
+      <button class="notice-close" type="button" data-close aria-label="Закрыть уведомления">${navIcon('close')}</button>
+    </div>
+    <div class="notification-list">${rows.map((row) => {
+      let tone = 'info';
+      if (row.type === 'reward' || row.type === 'level') tone = 'success';
+      if (row.type === 'revision') tone = row.title.includes('отклонена') ? 'danger' : 'warning';
+      if (row.type === 'exchange-result') tone = row.title === 'Обмен одобрен' ? 'success' : 'danger';
+      return `<button type="button" class="notification-item ${row.read ? '' : 'unread'}" data-tone="${tone}" data-notification="${esc(row.id)}">
+        <span class="tile">${notificationSymbol(row)}</span>
+        <span><strong>${esc(row.title)}</strong><small>${esc(row.text)}</small><time>${dateLabel(row.createdAt)}</time></span>
+        ${row.read ? '' : '<i aria-label="Непрочитанное"></i>'}
+      </button>`;
+    }).join('') || `
+      <div class="notice-empty">${navIcon('bell')}<h3>Уведомлений пока нет</h3>
+        <p>Здесь появятся новые события и сообщения платформы.</p></div>`}</div>`,
+    'notifications-sheet',
+    'notification-title'
   );
-  $$('[data-notification]', modal).forEach(
-    (button) =>
-      (button.onclick = async () => {
-        const row = rows.find((item) => item.id === button.dataset.notification);
-        try {
+  $('#notification-bell').setAttribute('aria-expanded', 'true');
+  $$('[data-notification]', modal).forEach((button) => {
+    button.onclick = async () => {
+      const row = rows.find((item) => item.id === button.dataset.notification);
+      button.disabled = true;
+      try {
+        if (!row.read) {
           await mutate(() => {
             const note = db.notifications.find((item) => item.id === row.id);
-            note.read = true;
+            if (note) note.read = true;
           });
+          updateHeader();
+        }
+        if (modal.open && modal.contains(button)) {
           closeModal();
           openNotificationTarget(row);
-        } catch (error) {
-          toast(error.message);
         }
-      })
-  );
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    };
+  });
 }
 function maybeCelebrate() {
   if (currentUser()?.role !== 'student' || modal.open || rewardOpen) return;
@@ -1341,22 +1722,27 @@ function maybeCelebrate() {
   const isLevel = row.type === 'level';
   const ledger = db.ledger.find((item) => item.eventId === row.eventId);
   const points = experience(currentUser().id);
+  const title = isLevel ? 'Новый уровень!' : 'Отличная работа!';
+  const emblem = isLevel
+    ? levelGlassEmblem(row.levelTitle === 'Лидер' ? 'leader' : 'active', 'reward-level')
+    : '✓';
   const particles = Array.from(
-    { length: isLevel ? 16 : 9 },
+    { length: 9 },
     (_, index) => '<i class="confetti" style="--n:' + index + '"></i>'
   ).join('');
   showModal(
     `
     <button class="celebrate-close" data-close aria-label="Закрыть">×</button>
-    <div class="celebrate-art"><span class="celebrate-ring"></span><span class="celebrate-check">${isLevel ? '🏆' : '✓'}</span>${particles}</div>
+    <div class="celebrate-art" aria-hidden="true"><span class="celebrate-ring"></span><span class="celebrate-check">${emblem}</span>${particles}</div>
     <p class="celebrate-kicker">${isLevel ? 'ТВОЯ НОВАЯ ВЕРШИНА' : 'ТВОЁ ДЕЙСТВИЕ ИМЕЕТ ЗНАЧЕНИЕ'}</p>
-    <h2>${isLevel ? 'Новый уровень!' : 'Отличная работа!'}</h2>
+    <h2 id="reward-title" class="reward-title"><span class="reward-title-fill">${title}</span><span class="reward-title-outline" aria-hidden="true">${title}</span></h2>
     <p class="celebrate-description">${isLevel ? `Поздравляем, ${esc(givenName(currentUser()))}!<br>Ты открыл(а) уровень <strong>«${esc(row.levelTitle)}»</strong>.` : `Учитель подтвердил задание<br><strong>${esc(ledger?.text || '')}</strong>`}</p>
     <div class="celebrate-points">${isLevel ? esc(row.levelTitle) : '+' + (ledger?.amount || 0)}<span>${isLevel ? 'Достижение сохранено в профиле' : 'баллов'}</span></div>
     <div class="celebrate-level">${points} баллов опыта · ${levelName(points)}</div>
-    <button class="btn" id="reward-main">${isLevel ? 'Посмотреть достижения 🏅' : 'Открыть баланс <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg>'}</button>
+    <button class="btn" id="reward-main">${isLevel ? 'Посмотреть достижения' : 'Открыть баланс'} <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M5,19L19,5M5,5H19V19></path></svg></button>
     <button class="link" id="reward-completed">${isLevel ? 'Продолжить путь' : 'Выполненные задания'}</button>`,
-    'celebration-sheet' + (isLevel ? ' level-victory-sheet' : '')
+    'celebration-sheet reward-glass ' + (isLevel ? 'level-reward' : 'task-reward'),
+    'reward-title'
   );
   rewardOpen = true;
   const acknowledge = async () => {
@@ -1411,20 +1797,36 @@ function maybeCelebrate() {
 function updateHeader() {
   const user = currentUser();
   if (!user) return;
-  $('#identity').innerHTML =
-    `${esc(user.name)}<small>${isMinistry() ? 'Министерство' : isDirector() ? 'Директор' : isTeacher() ? 'Учитель' : esc(user.className)}</small>`;
-  $('.school').innerHTML =
-    `<span class="school-name">◈ &nbsp; ${esc(user.school)}</span>${user.className ? `<b>${esc(user.className)}</b>` : ''}`;
-  $$('.account-avatar').forEach((element) => (element.innerHTML = avatar(user)));
+  const role = isMinistry() ? 'Министерство' : isDirector() ? 'Директор' : isTeacher() ? 'Учитель' : 'Ученик';
+  const school = $('.school');
+  const classChip = $('.header-class');
+  const profileButton = $('.header-profile');
+  const bell = $('#notification-bell');
+  const schoolName = user.school || (isMinistry() ? 'Портал министерства' : 'Школьное пространство');
+  school.innerHTML = `<span class="school-mark">${navIcon('school')}</span><span class="school-name">${esc(schoolName)}</span>`;
+  school.title = schoolName;
+  classChip.hidden = !user.className;
+  classChip.textContent = user.className || '';
+  classChip.title = user.className ? 'Класс ' + user.className : '';
+  profileButton.innerHTML = `${avatar(user)}<span class="header-profile-text"><strong>${esc(user.name)}</strong><small>${role}</small></span><span class="header-profile-arrow">${navIcon('chevron')}</span>`;
+  profileButton.setAttribute('aria-label', `Открыть профиль: ${user.name}`);
+  if (page() === 'profile') profileButton.setAttribute('aria-current', 'page');
+  else profileButton.removeAttribute('aria-current');
   const unread = isDirector()
     ? (admin?.packages || []).filter((p) => !p.openedAt).length
     : myNotifications().filter((row) => !row.read).length;
-  $('#notification-count').textContent = unread || '';
+  $('#notification-count').textContent = unread > 99 ? '99+' : unread || '';
   $('#notification-count').hidden = !unread;
-  $('#notification-bell').setAttribute(
-    'aria-label',
-    `Уведомления${unread ? ': ' + unread + ' новых' : ''}`
-  );
+  bell.setAttribute('aria-label', `Уведомления${unread ? ': ' + unread + ' новых' : ''}`);
+  if (isDirector() || isMinistry()) {
+    bell.removeAttribute('aria-haspopup');
+    bell.removeAttribute('aria-expanded');
+    bell.removeAttribute('aria-controls');
+  } else {
+    bell.setAttribute('aria-haspopup', 'dialog');
+    bell.setAttribute('aria-expanded', String(modal.open && modal.classList.contains('notifications-sheet')));
+    bell.setAttribute('aria-controls', 'modal');
+  }
 }
 function render() {
   if (!currentUser()) {
@@ -1464,13 +1866,6 @@ function render() {
             ['rating', '▥', 'Рейтинг'],
             ['people', '♙', 'Участники'],
           ];
-  $('#nav').innerHTML = links
-    .filter(([id]) => id !== 'people')
-    .map(
-      ([id, icon, name]) =>
-        `<a href="#${id}" class="${page() === id ? 'active' : ''}"><span class="navicon">${navIcon(id)}</span><span class="nav-label">${name}</span></a>`
-    )
-    .join('');
   const pages = {
     home,
     tasks,
@@ -1498,14 +1893,18 @@ function render() {
     ministryPackages: () => packageListPage(true),
     ministryAccounts,
   };
+  const previousTab = portalTabState(app);
+  const previousLevelProgress = displayedLevelProgress();
   app.innerHTML = isMinistry()
     ? (ministryPages[page()] || ministryHome)()
     : isDirector()
       ? (directorPages[page()] || directorHome)()
       : (pages[page()] || home)();
   updateHeader();
+  renderPortalNavigation($('#nav'), currentUser().role, links.filter(([id]) => id !== 'people'), page());
   bind();
-  bindWorkspaceExtras();
+  bindPortalTabs(app, previousTab);
+  bindWorkspaceExtras(previousLevelProgress);
   if (typeof bindAppearance === 'function') bindAppearance();
   if (typeof bindMaxNotifications === 'function') bindMaxNotifications();
   document.title =
@@ -1530,7 +1929,9 @@ function bind() {
   $('#find-my-position')?.addEventListener('click', findMyPosition);
   $$('[data-profile]', app).forEach((button) => {
     const open = () => {
-      location.hash = 'profile?id=' + encodeURIComponent(button.dataset.profile);
+      go(button.dataset.profile === currentUser()?.id
+        ? 'profile'
+        : 'profile?id=' + encodeURIComponent(button.dataset.profile));
     };
     button.onclick = open;
     if (button.tagName !== 'BUTTON')
@@ -1583,11 +1984,17 @@ function bind() {
     render();
   });
   $('#profile-logout')?.addEventListener('click', logout);
-  $('#avatar-upload')?.addEventListener('change', (event) => {
-    const file = event.target.files[0];
+  bindFileUpload($('#avatar-upload'), ([file]) => {
     if (file) changeAvatar(file);
   });
-  $('#remove-avatar')?.addEventListener('click', () => changeAvatar(null));
+  $('#remove-avatar')?.addEventListener('click', () => changeAvatar(''));
+  $$('[data-avatar-preset]', app).forEach((button) => {
+    button.onclick = () => changeAvatar('preset:' + button.dataset.avatarPreset);
+  });
+  $('#show-school-directory')?.addEventListener('click', () => {
+    $('#school-directory')?.scrollIntoView({ block: 'start' });
+    $('#school-directory [aria-selected=true]')?.focus({ preventScroll: true });
+  });
   const create = $('#create-task-form');
   if (create) {
     $('#audience-target').innerHTML = targetField('class');
@@ -1792,7 +2199,17 @@ $('#logout').onclick = logout;
 $('#notification-bell').onclick = () =>
   isDirector() ? go('directorInbox') : isMinistry() ? go('ministryPackages') : notificationDialog();
 $$('.account-avatar').forEach((button) => (button.onclick = () => go('profile')));
+modal.addEventListener('click', (event) => {
+  if (event.target !== modal || !modal.classList.contains('notifications-sheet')) return;
+  const bounds = modal.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) closeModal();
+});
 modal.addEventListener('close', () => {
+  if ($('#notification-bell').hasAttribute('aria-expanded') &&
+      !(modal.open && modal.classList.contains('notifications-sheet'))) {
+    $('#notification-bell').setAttribute('aria-expanded', 'false');
+  }
   if (modal.classList.contains('credential-sheet')) modal.innerHTML = '';
   modal.oncancel = null;
   rewardOpen = false;

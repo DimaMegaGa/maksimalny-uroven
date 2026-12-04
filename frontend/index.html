@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#21164b">
+  <meta name="theme-color" content="#09070c">
   <meta name="description" content="МАКСимальный уровень: задания, достижения и управление доступом образовательных организаций.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261101-document1">
   <title>
@@ -16,61 +16,54 @@
   <link rel="stylesheet" href="responsive.css?v=20261101-document1">
   <link rel="stylesheet" href="access.css?v=20261101-document1">
   <link rel="stylesheet" href="presentation.css?v=20261104-surfaces4">
+  <link rel="stylesheet" href="portal-interface.css?v=20261204-teacher-stats">
 </head>
   <body class="signed-out">
     <noscript><div class="no-script">Для работы платформы включите JavaScript в настройках браузера и обновите страницу.</div></noscript>
+    <canvas id="login-halftone" aria-hidden="true"></canvas>
     <section id="auth-screen" aria-label="Вход в приложение">
+      <div id="auth-content"></div>
     </section>
     <aside>
       <a class="sidebar-brand" href="#home" aria-label="МАКСимальный уровень — главная"><span>МАКСимальный</span><strong>уровень<i>✦</i></strong></a>
-      <nav id="nav">
+      <nav id="nav" aria-label="Основное меню">
       </nav>
       <div class="aside-bottom">
         
         <button id="logout" class="logout-link">
           <svg class=ui-arrow viewBox=0,0,24,24 width=16 height=16 fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true focusable=false><path d=M9,5H5V19H9M13,8L17,12L13,16M8,12H17></path></svg> Выйти из аккаунта
         </button>
-        <div class="person">
-          <button class="account-avatar" aria-label="Открыть профиль"></button>
-          <div id="identity">
-          </div>
-        </div>
       </div>
     </aside>
     <div class="shell">
-      <header>
-        <span class="school">
-          ◈
-          &nbsp;
-          Школьное пространство
-        </span>
-        <span class="header-right">
-          <span class="live">
-            ● Школьная платформа
-          </span>
-          <button id="notification-bell" class="notification-bell" aria-label="Уведомления"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></svg><span id="notification-count" hidden></span></button>
-          <button class="account-avatar" aria-label="Открыть профиль"></button>
-        </span>
+      <header class="portal-topbar">
+        <div class="school"></div>
+        <div class="header-right">
+          <span class="header-class" hidden></span>
+          <button id="notification-bell" class="notification-bell" type="button" aria-label="Уведомления">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/>
+            </svg>
+            <span id="notification-count" aria-hidden="true" hidden></span>
+          </button>
+          <button class="account-avatar header-profile" type="button" aria-label="Открыть профиль"></button>
+        </div>
       </header>
       <main id="app">
       </main>
-      <footer>
-        МАКСимальный Уровень
-        <span>
-          Каждое действие имеет значение ✦
-        </span>
-      </footer>
     </div>
     <dialog id="modal">
     </dialog>
     <div id="toast" role="status">
     </div>
+    <script src="login-halftone.js?v=20261204-login"></script>
     <script src="site-config.js?v=20261101-document1"></script>
     <script src="reliability.js?v=20261101-document1"></script>
-    <script src="workspace.js?v=20261101-document1"></script>
+    <script src="portal-navigation.js?v=20261204-nav-icons"></script>
+    <script src="workspace.js?v=20261204-teacher-stats"></script>
     <script src="director.js?v=20261101-document1"></script>
-    <script src="ministry.js?v=20261101-document1"></script>
+    <script src="ministry.js?v=20261204-upload"></script>
     <script src="max-notifications.js?v=20261105-recipient1"></script>
-    <script src="max-bridge.js?v=20261105-recipient1" data-app="app.js?v=20261104-embed1"></script>
+    <script src="max-bridge.js?v=20261105-recipient1" data-app="app.js?v=20261204-reports"></script>
   </body>
 </html>

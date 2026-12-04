@@ -98,6 +98,9 @@ SUBJECTS = {
     ]
 }
 SUBJECTS.update({'Математика': 30, 'История': 25})
+AVATAR_PRESETS = (
+    'preset:orbit', 'preset:ember', 'preset:mint', 'preset:berry', 'preset:moon', 'preset:sky',
+)
 TABLES = ('users', 'tasks', 'submissions', 'notifications', 'exchanges', 'ledger')
 JSON_FIELDS = {
     'achievements_json': 'achievements',
@@ -468,7 +471,8 @@ class Repository(AccessControl, Ministry, Operations):
                                 'avatar', rid, old['avatar']
                             ):
                                 avatar = old['avatar']
-                            c.execute('UPDATE users SET avatar=? WHERE id=?', (image(avatar), rid))
+                            avatar = avatar if avatar in AVATAR_PRESETS else image(avatar)
+                            c.execute('UPDATE users SET avatar=? WHERE id=?', (avatar, rid))
                             subjects = row.get('subjects', old['subjects'])
                             require(
                                 isinstance(subjects, list)

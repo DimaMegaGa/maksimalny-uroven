@@ -1,0 +1,28 @@
+# Subject photographs
+
+Photos are sourced from [Pexels](https://www.pexels.com/license/) and cropped for use as card backgrounds.
+
+- [`subject-algebra.webp`](https://www.pexels.com/photo/3986613/)
+- [`subject-art.webp`](https://www.pexels.com/photo/6184432/)
+- [`subject-biology.webp`](https://www.pexels.com/photo/11210346/)
+- [`subject-chemistry.webp`](https://www.pexels.com/photo/9628800/)
+- [`subject-culture.webp`](https://www.pexels.com/photo/31092662/)
+- [`subject-geography.webp`](https://www.pexels.com/photo/7635240/)
+- [`subject-geometry.webp`](https://www.pexels.com/photo/8617870/)
+- [`subject-history.webp`](https://www.pexels.com/photo/29057059/)
+- [`subject-informatics.webp`](https://www.pexels.com/photo/5926382/)
+- [`subject-languages.webp`](https://www.pexels.com/photo/6005118/)
+- [`subject-literature.webp`](https://www.pexels.com/photo/31362772/)
+- [`subject-math.webp`](https://www.pexels.com/photo/36488453/)
+- [`subject-music.webp`](https://www.pexels.com/photo/10222326/)
+- [`subject-native-language.webp`](https://www.pexels.com/photo/8447304/)
+- [`subject-native-literature.webp`](https://www.pexels.com/photo/34217713/)
+- [`subject-physics.webp`](https://www.pexels.com/photo/16283347/)
+- [`subject-russian.webp`](https://www.pexels.com/photo/7967598/)
+- [`subject-safety.webp`](https://www.pexels.com/photo/31837694/)
+- [`subject-school.webp`](https://www.pexels.com/photo/5905443/)
+- [`subject-second-language.webp`](https://www.pexels.com/photo/6005110/)
+- [`subject-social-studies.webp`](https://www.pexels.com/photo/7869128/)
+- [`subject-sports.webp`](https://www.pexels.com/photo/7337612/)
+- [`subject-statistics.webp`](https://www.pexels.com/photo/7947746/)
+- [`subject-technology.webp`](https://www.pexels.com/photo/35675919/)

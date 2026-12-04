@@ -127,7 +127,7 @@ function ministryUpload() {
       'Один пакет — одна организация и один директор. До 200 участников.',
       '<button class="btn outline" id="roster-template">Скачать шаблон CSV</button>'
     ) +
-    `<section class="card create-card"><form id="ministry-import-form"><label>Организация и директор<select name="recipient" required>${recipients.map((r, i) => `<option value="${i}">${esc(r.school)} — ${esc(r.director)}</option>`).join('')}</select></label><label>Название пакета<input name="title" required maxlength="120" value="Доступ к школьной платформе"></label><ol class="import-steps"><li>1. Загрузите таблицу</li><li>2. Сопоставьте и проверьте</li><li>3. Создайте и отправьте</li></ol><label>Таблица CSV или Excel<input id="roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label><div id="column-mapping"></div><p class="subtitle">Столбцы: ФИО, Роль, Класс. Роли: ученик / учитель. Для учителя класс пустой. CSV UTF-8 и Windows-1251, разделители ; , и табуляция. Excel: первый лист, до 2 МБ. CSV: до 300 КБ. Коды генерируются платформой; загружайте только исходный список.</p><label>Сопроводительное сообщение<textarea name="instructions" rows="4" maxlength="8000" placeholder="Необязательно: сообщение будет добавлено к стандартной инструкции"></textarea></label><button class="btn outline" id="preview-roster" type="button" ${recipients.length ? '' : 'disabled'}>Проверить таблицу</button><div id="roster-preview" aria-live="polite"></div><p class="form-error" role="alert"></p><button class="btn" id="create-package" type="submit" disabled>Создать аккаунты и пакет с кодами</button><p class="subtitle">До отправки новые аккаунты неактивны. Повторная загрузка созданных профилей блокируется. Участников с полностью одинаковыми ФИО, ролью и классом нужно сверить отдельно.</p>${recipients.length ? '' : '<p class="notice">Организация и директор ещё не назначены. Обратитесь к администратору платформы.</p>'}</form></section>`
+    `<section class="card create-card"><form id="ministry-import-form"><label>Организация и директор<select name="recipient" required>${recipients.map((r, i) => `<option value="${i}">${esc(r.school)} — ${esc(r.director)}</option>`).join('')}</select></label><label>Название пакета<input name="title" required maxlength="120" value="Доступ к школьной платформе"></label><ol class="import-steps"><li>1. Загрузите таблицу</li><li>2. Сопоставьте и проверьте</li><li>3. Создайте и отправьте</li></ol>${fileUpload('roster-file', 'Загрузить таблицу', 'CSV до 300 КБ · XLSX до 2 МБ', { accept: '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', required: true })}<div id="column-mapping"></div><p class="subtitle">Столбцы: ФИО, Роль, Класс. Роли: ученик / учитель. Для учителя класс пустой. CSV UTF-8 и Windows-1251, разделители ; , и табуляция. Excel: первый лист, до 2 МБ. CSV: до 300 КБ. Коды генерируются платформой; загружайте только исходный список.</p><label>Сопроводительное сообщение<textarea name="instructions" rows="4" maxlength="8000" placeholder="Необязательно: сообщение будет добавлено к стандартной инструкции"></textarea></label><button class="btn outline" id="preview-roster" type="button" ${recipients.length ? '' : 'disabled'}>Проверить таблицу</button><div id="roster-preview" aria-live="polite"></div><p class="form-error" role="alert"></p><button class="btn" id="create-package" type="submit" disabled>Создать аккаунты и пакет с кодами</button><p class="subtitle">До отправки новые аккаунты неактивны. Повторная загрузка созданных профилей блокируется. Участников с полностью одинаковыми ФИО, ролью и классом нужно сверить отдельно.</p>${recipients.length ? '' : '<p class="notice">Организация и директор ещё не назначены. Обратитесь к администратору платформы.</p>'}</form></section>`
   );
 }
 
@@ -274,6 +274,8 @@ function bindProvisioning() {
     importSource = '';
     importXlsx = '';
     importPreview = null;
+    const fileInput = $('#roster-file', form);
+    const previewButton = $('#preview-roster', form);
     let previewVersion = 0,
       fileLoading = false;
     const invalidate = () => {
@@ -302,19 +304,25 @@ function bindProvisioning() {
         mapping,
       };
     };
-    $('#roster-file').onchange = async () => {
+    previewButton.disabled = true;
+    bindFileUpload(fileInput, async ([file]) => {
       invalidate();
-      const version = previewVersion;
       importSource = '';
       importXlsx = '';
       $('#column-mapping').innerHTML = '';
       $('.form-error', form).textContent = '';
-      const file = $('#roster-file').files[0];
-      if (!file) return;
+      if (!file) {
+        previewButton.disabled = true;
+        fileUploadStatus(fileInput, '', '');
+        return;
+      }
       fileLoading = true;
-      $('#preview-roster').disabled = true;
+      fileInput.disabled = previewButton.disabled = true;
+      fileUploadStatus(fileInput, 'busy', 'Читаем таблицу…');
       try {
         const xlsx = /\.xlsx$/i.test(file.name);
+        if (!xlsx && !/\.csv$/i.test(file.name))
+          throw new Error('Выберите файл CSV или XLSX.');
         if (file.size > (xlsx ? 2000000 : 300000))
           throw new Error(
             xlsx ? 'Excel должен быть не больше 2 МБ' : 'CSV должен быть не больше 300 КБ'
@@ -337,18 +345,21 @@ function bindProvisioning() {
           source = { csv: text };
         }
         const info = await api('ministry/inspect', source);
-        if (version !== previewVersion || !form.isConnected) return;
+        if (!form.isConnected) return;
         importSource = source.csv || '';
         importXlsx = source.xlsx || '';
-        $('#column-mapping').innerHTML =
+        fileUploadStatus(fileInput, 'success', `Таблица прочитана · ${file.name}`);
+        $('#column-mapping', form).innerHTML =
           `<h3>Сопоставьте столбцы · ${info.count} строк</h3><div class="filters">${['ФИО', 'Роль', 'Класс'].map((key) => `<label>${key}<select data-column="${key}" required>${info.columns.map((c) => `<option value="${esc(c)}" ${c.trim().toLocaleLowerCase('ru') === key.toLocaleLowerCase('ru') ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}</div><p class="subtitle">Лишние столбцы не загружаются в аккаунты. Затем нажмите «Проверить таблицу».</p>`;
       } catch (error) {
-        $('.form-error', form).textContent = error.message;
+        if (form.isConnected) fileUploadStatus(fileInput, 'error', error.message);
       } finally {
         fileLoading = false;
-        $('#preview-roster').disabled = false;
+        fileInput.disabled = false;
+        previewButton.disabled = !(admin?.recipients || []).length || (!importSource && !importXlsx);
+        if (!importSource && !importXlsx) fileInput.value = '';
       }
-    };
+    });
     $('#preview-roster').onclick = async (e) => {
       invalidate();
       $('.form-error', form).textContent = '';
@@ -376,7 +387,7 @@ function bindProvisioning() {
         $('.form-error', form).textContent = error.message;
       } finally {
         processing = false;
-        e.target.disabled = false;
+        e.target.disabled = fileLoading || (!importSource && !importXlsx);
       }
     };
     form.onsubmit = async (e) => {

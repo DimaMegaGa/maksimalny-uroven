@@ -19,7 +19,12 @@ from repository import BackendError, repository, SUBJECTS
 FRONTEND = Path(__file__).resolve().parent.parent / 'frontend'
 CONTROL = repository.path.parent / 'server-control.json'
 CONTROL_TOKEN = secrets.token_urlsafe(32)
-PUBLIC_ICONS = {'/assets/' + path.name for path in (FRONTEND / 'assets').glob('*.png')}
+PUBLIC_ASSETS = {
+    '/assets/' + path.name
+    for pattern in ('*.png', 'subject-*.webp')
+    for path in (FRONTEND / 'assets').glob(pattern)
+    if path.is_file()
+}
 PUBLIC_ORIGIN = os.environ.get('MAKS_PUBLIC_ORIGIN', '').rstrip('/')
 if PUBLIC_ORIGIN and (
     urlsplit(PUBLIC_ORIGIN).scheme != 'https'
@@ -30,6 +35,8 @@ if PUBLIC_ORIGIN and (
 
 
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.webp': 'image/webp'}
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(FRONTEND), **kwargs)
 
@@ -123,6 +130,9 @@ class Handler(SimpleHTTPRequestHandler):
                 '/access.css',
                 '/ministry-site.css',
                 '/presentation.css',
+                '/portal-interface.css',
+                '/portal-navigation.js',
+                '/login-halftone.js',
                 '/favicon.svg',
                 '/app.js',
                 '/max-bridge.js',
@@ -132,7 +142,7 @@ class Handler(SimpleHTTPRequestHandler):
                 '/reliability.js',
                 '/workspace.js',
             )
-            and path not in PUBLIC_ICONS
+            and path not in PUBLIC_ASSETS
         ):
             self.send_error(404)
             return None
