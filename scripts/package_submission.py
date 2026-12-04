@@ -20,6 +20,7 @@ FILES = {
     'create-director.cmd',
     'create-ministry.cmd',
     'start-ministry.cmd',
+    'start-jury-demo.cmd',
     'check-max.cmd',
     'start.py',
     'stop.py',
