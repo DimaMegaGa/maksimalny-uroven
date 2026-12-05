@@ -176,6 +176,22 @@ body.signed-out #login-halftone { display: block; }
 .login-submit svg { width: 16px; height: 16px; }
 .login-submit:hover:not(:disabled) { background: #d0a6ff; box-shadow: 0 8px 26px #a153ee52; }
 .login-submit:disabled { opacity: .72; }
+.login-demo {
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px solid #76509c;
+  border-radius: 9px;
+  background: #2a1d38;
+  color: #f3e6ff;
+  text-align: center;
+  line-height: 1.35;
+}
+.login-demo:hover:not(:disabled) { background: #39264d; border-color: #c38ff7; }
+.login-demo:disabled { opacity: .72; }
+.login-demo span { color: #e0cbee; font-size: 12px; }
 .portal-login .login-help { margin: 13px 0 0; color: var(--portal-muted-dark); font-size: 12px; line-height: 1.55; }
 
 /* Workspace atmosphere */

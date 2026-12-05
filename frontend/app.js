@@ -671,6 +671,8 @@ function showLogin() {
     ? 'Если доступ потерян, обратитесь к администратору платформы.'
     : 'Если у вас нет кода или он потерян, обратитесь к директору школы.';
   const roles = [['student', 'Ученик'], ['teacher', 'Учитель'], ['director', 'Директор']];
+  const demoEntry = !director && loginRole === 'student' &&
+    location.origin === 'https://maksimalny-uroven-30d.alwaysdata.net';
   $('#auth-content', screen).innerHTML = `
     <div class="portal-login">
       <div class="login-brand">
@@ -701,6 +703,10 @@ function showLogin() {
         </div>
         <p class="login-error" id="login-error" role="alert"></p>
         <button class="login-submit" type="submit">Войти ${director ? 'в кабинет' : 'на платформу'} ${navIcon('chevron')}</button>
+        ${demoEntry ? `<button class="login-demo" type="submit" id="login-demo" formnovalidate>
+          <strong>Открыть демо-кабинет</strong>
+          <span>Демонстрационный Алексей Андреевич</span>
+        </button>` : ''}
       </form>
       <p class="login-help">${hint}</p>
     </div>`;
@@ -725,15 +731,16 @@ function showLogin() {
   $('#platform-login-form').onsubmit = async (event) => {
     event.preventDefault();
     if (processing) return;
-    const fields = Object.fromEntries(new FormData(event.target));
-    Object.keys(fields).forEach((k) => (fields[k] = fields[k].trim()));
+    const demo = demoEntry && event.submitter?.id === 'login-demo';
+    const fields = demo
+      ? { name: 'Демонстрационный Алексей Андреевич', code: 'STD-2AEF2FA1E4-QY8hbWqGdDrRF4Oz9dV_wo5X' }
+      : Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, value.trim()]));
     processing = true;
-    const submit = $('button[type="submit"]', event.target);
+    const submit = event.submitter || $('button[type="submit"]', event.currentTarget);
     const originalLabel = submit.innerHTML;
-    const roleButtons = $$('[data-login-role]', screen);
-    submit.disabled = true;
+    const buttons = $$('[data-login-role], #platform-login-form button[type="submit"]', screen);
+    buttons.forEach((button) => (button.disabled = true));
     submit.textContent = 'Входим…';
-    roleButtons.forEach((button) => (button.disabled = true));
     $('#login-error').textContent = '';
     try {
       const state = await api('login', { ...fields, role: loginRole });
@@ -755,9 +762,8 @@ function showLogin() {
           : error.message;
     } finally {
       processing = false;
-      submit.disabled = false;
       submit.innerHTML = originalLabel;
-      roleButtons.forEach((button) => (button.disabled = false));
+      buttons.forEach((button) => (button.disabled = false));
     }
   };
 }
